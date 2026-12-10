@@ -29,6 +29,7 @@ FIELD_NAMES = {
     "sequence": "wlan.seq",
     "fragment": "wlan.frag",
     "fcs_status": "wlan.fcs.status",
+    "radiotap_bad_fcs": "radiotap.flags.badfcs",
     "channel": "wlan_radio.channel",
     "subtype": "wlan.fc.type_subtype",
     "status_code": "wlan.fixed.status_code",
@@ -37,6 +38,10 @@ FIELD_NAMES = {
     "akm": "wlan.rsn.akms",
     "pairwise": "wlan.rsn.pcs",
     "group": "wlan.rsn.gcs",
+    "rsn_version": "wlan.rsn.version",
+    "rsn_capabilities": "wlan.rsn.capabilities",
+    "rsn_group_management_cipher": "wlan.rsn.gmcs",
+    "rsn_extension_capabilities": "wlan.rsnx",
     "legacy_akm": "wlan.wfa.ie.wpa.akms",
     "legacy_pairwise": "wlan.wfa.ie.wpa.ucs",
     "legacy_group": "wlan.wfa.ie.wpa.mcs",
@@ -58,7 +63,12 @@ OPTIONAL = {
     "eth_sa",
     "eth_da",
     "fcs_status",
+    "radiotap_bad_fcs",
     "channel",
+    "rsn_version",
+    "rsn_capabilities",
+    "rsn_group_management_cipher",
+    "rsn_extension_capabilities",
     "legacy_akm",
     "legacy_pairwise",
     "legacy_group",
@@ -79,7 +89,7 @@ def number(field: str) -> int | None:
         return None
 
 
-def _flag(field: str) -> bool | None:
+def flag(field: str) -> bool | None:
     text = field.partition(",")[0].lower()
     if text in {"false", "true"}:
         return text == "true"
@@ -112,12 +122,22 @@ def _suites(field: str) -> tuple[str, ...]:
     return tuple(values)
 
 
+def _capability_octets(field: str) -> tuple[str, ...]:
+    """Normalize the ordered public capability bits of the RSN Extension."""
+    octets = []
+    for occurrence in field.split(","):
+        value = number(occurrence)
+        if value is not None and 0 <= value <= 0xFF:
+            octets.append(f"0x{value:02x}")
+    return tuple(octets)
+
+
 def decode_frame(
     row: dict[str, str], frame_number: int, interface: Interface, nonce_salt: bytes
 ) -> Frame | None:
     eapol_type = number(row["eapol_type"])
     subtype = number(row["subtype"])
-    protected = _flag(row["protected"])
+    protected = flag(row["protected"])
     if eapol_type is None and subtype not in MANAGEMENT_SUBTYPES and not protected:
         return None
 
@@ -128,6 +148,8 @@ def decode_frame(
     if truncated:
         warnings.append("捕获长度短于原始帧长度。")
     fcs_status = number(row.get("fcs_status", ""))
+    if flag(row.get("radiotap_bad_fcs", "")):
+        fcs_status = 0
     if fcs_status == 0:
         warnings.append("帧校验序列（FCS）未通过。")
     malformed = bool(row.get("malformed"))
@@ -175,9 +197,9 @@ def decode_frame(
         ra=_address(row["ra"]),
         sa=_address(row["sa"]) or _address(row.get("eth_sa", "")),
         da=_address(row["da"]) or _address(row.get("eth_da", "")),
-        to_ds=_flag(row["to_ds"]),
-        from_ds=_flag(row["from_ds"]),
-        retry=_flag(row["retry"]),
+        to_ds=flag(row["to_ds"]),
+        from_ds=flag(row["from_ds"]),
+        retry=flag(row["retry"]),
         protected=protected,
         sequence=number(row["sequence"]),
         fragment=number(row["fragment"]),
@@ -190,6 +212,10 @@ def decode_frame(
         akm=_suites(row["akm"]) or _suites(row.get("legacy_akm", "")),
         pairwise=_suites(row["pairwise"]) or _suites(row.get("legacy_pairwise", "")),
         group=_suites(row["group"]) or _suites(row.get("legacy_group", "")),
+        rsn_version=number(row.get("rsn_version", "")),
+        rsn_capabilities=number(row.get("rsn_capabilities", "")),
+        rsn_group_management_cipher=_suites(row.get("rsn_group_management_cipher", "")),
+        rsn_extension_capabilities=_capability_octets(row.get("rsn_extension_capabilities", "")),
         eapol_type=eapol_type,
         eapol_version=number(row["eapol_version"]),
         eapol_length=length,
@@ -203,6 +229,7 @@ def decode_frame(
         tshark_message=number(row.get("message", "")),
         truncated=truncated,
         warnings=tuple(warnings),
+        malformed=malformed,
     )
 
 

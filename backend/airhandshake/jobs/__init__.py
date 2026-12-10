@@ -79,12 +79,21 @@ class Job:
     future: Future | None = None
     processed_frames: int = 0
     related_frames: int = 0
+    dropped_evidence_frames: int = 0
+    protected_frames: int = 0
+    scan_complete: bool | None = None
     result_ref: dict | None = None
     stop_reason: str | None = None
     error: dict | None = None
 
     def scope(self) -> dict:
-        return {"processed_frames": self.processed_frames, "related_frames": self.related_frames}
+        return {
+            "processed_frames": self.processed_frames,
+            "related_frames": self.related_frames,
+            "dropped_evidence_frames": self.dropped_evidence_frames,
+            "protected_frames": self.protected_frames,
+            "scan_complete": self.scan_complete,
+        }
 
     def snapshot(self) -> dict:
         return {
@@ -119,6 +128,7 @@ class JobManager:
                 "max_upload_bytes": MAX_UPLOAD_BYTES,
                 "max_frames": PARSE_LIMITS.max_frames,
                 "max_events": PARSE_LIMITS.max_related_frames,
+                "max_events_hard": PARSE_LIMITS.max_related_frames_hard,
                 "timeout_seconds": PARSE_LIMITS.seconds,
                 "max_captures": MAX_CAPTURES,
                 "max_tasks": MAX_TASKS,
@@ -236,6 +246,9 @@ class JobManager:
             with self.lock:
                 job.processed_frames = result.processed_frames
                 job.related_frames = len(result.frames)
+                job.dropped_evidence_frames = result.dropped_evidence_count
+                job.protected_frames = result.protected_frame_count
+                job.scan_complete = result.scan_complete
             if not self._start(job, "analysing"):
                 return
             analysis = analyse_frames(
@@ -243,6 +256,7 @@ class JobManager:
                 capture_id=capture.capture_id,
                 limitations=result.limitations,
                 cancelled=job.cancelled,
+                protected_frame_count=result.protected_frame_count,
             )
             if job.cancelled.is_set():
                 raise ParseCancelled()

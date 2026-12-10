@@ -8,7 +8,7 @@ from airhandshake.api import create_app, upload
 from airhandshake.jobs import MAX_TASKS
 from airhandshake.parser import ParseCancelled, ParseLimits, ParserCapabilities, probe_capabilities
 from airhandshake.reports import make_report, render_report
-from capture_fixture import AP, REPLAY, STA, make_capture
+from capture_fixture import AP, REPLAY, STA, make_busy_capture, make_capture
 from fastapi.testclient import TestClient
 
 ORIGIN = "http://127.0.0.1:8765"
@@ -24,8 +24,8 @@ def client():
         yield local
 
 
-def poll(client: TestClient, job_id: str) -> dict:
-    end = monotonic() + 8
+def poll(client: TestClient, job_id: str, *, timeout: float = 8) -> dict:
+    end = monotonic() + timeout
     while monotonic() < end:
         response = client.get(f"/api/v1/jobs/{job_id}", headers=READ)
         assert response.status_code == 200
@@ -45,6 +45,49 @@ def send_file(client: TestClient, path: Path, name: str | None = None):
 def require_tshark() -> None:
     if not probe_capabilities().available:
         pytest.skip("TShark is not available")
+
+
+@pytest.mark.parametrize(("traffic", "count"), [("protected", 60_000), ("ack", 260_000)])
+def test_busy_capture_keeps_late_critical_evidence(client, tmp_path, traffic, count):
+    require_tshark()
+    capture = make_busy_capture(tmp_path / "busy.pcap", traffic, count)
+    response = send_file(client, capture)
+    assert response.status_code == 202, response.text
+    capture_id, job_id = response.json().values()
+    job = poll(client, job_id, timeout=45)
+    assert job["state"] == "ready", job
+    scope = job["processed_scope"]
+    assert scope["processed_frames"] == count + 7
+    assert scope["related_frames"] <= 20
+    assert scope["protected_frames"] == (count if traffic == "protected" else 0)
+    assert scope["scan_complete"] is True
+    summary = client.get(f"/api/v1/captures/{capture_id}", headers=READ).json()
+    assert "CAPTURE_NO_EAPOL" not in [item["rule_id"] for item in summary["findings"]]
+    page = client.get(f"/api/v1/captures/{capture_id}/attempts", headers=READ).json()
+    assert page["total"] == 1
+    assert page["items"][0]["observation_status"] == "complete"
+
+
+def test_soft_evidence_limit_does_not_stop_scanning(client, tmp_path, monkeypatch):
+    require_tshark()
+    monkeypatch.setattr("airhandshake.jobs.PARSE_LIMITS", ParseLimits(max_related_frames=3))
+    capture = make_busy_capture(tmp_path / "dense-evidence.pcap", "beacon", 12)
+    response = send_file(client, capture)
+    assert response.status_code == 202, response.text
+    capture_id, job_id = response.json().values()
+    job = poll(client, job_id)
+    assert job["state"] == "partial", job
+    assert job["stop_reason"] == "RELATED_FRAME_LIMIT"
+    assert job["processed_scope"] == {
+        "processed_frames": 19,
+        "related_frames": 7,
+        "dropped_evidence_frames": 12,
+        "protected_frames": 0,
+        "scan_complete": True,
+    }
+    page = client.get(f"/api/v1/captures/{capture_id}/attempts", headers=READ).json()
+    assert page["total"] == 1
+    assert page["items"][0]["observation_status"] == "complete"
 
 
 def test_host_origin_and_authorization_are_independent(client):

@@ -46,6 +46,7 @@ const stopReasonLabels: Record<string, string> = {
   TIME_LIMIT: "达到时间上限",
   FRAME_LIMIT: "达到扫描帧数上限",
   RELATED_FRAME_LIMIT: "达到相关帧数上限",
+  RELATED_FRAME_HARD_LIMIT: "达到证据帧硬上限",
   OUTPUT_LIMIT: "达到输出上限",
   TSHARK_READ_FAILED: "解析器提前结束",
   CAPTURE_DAMAGED: "抓包文件损坏或含截断记录",

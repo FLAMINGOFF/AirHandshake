@@ -30,6 +30,8 @@ def frame_evidence(capture_id: str, frame: Frame) -> FrameEvidence:
         warnings.append("捕获长度或 EAPOL 内容不完整。")
     if frame.fcs_status == 0:
         warnings.append("TShark 报告 FCS 校验异常。")
+    if frame.malformed:
+        warnings.append("TShark 标记此帧解析异常。")
     return FrameEvidence(
         capture_id=capture_id,
         frame_number=frame.frame_number,
@@ -54,6 +56,7 @@ def frame_evidence(capture_id: str, frame: Frame) -> FrameEvidence:
             "sequence": frame.sequence,
             "fragment": frame.fragment,
             "fcs_status": frame.fcs_status,
+            "malformed": frame.malformed,
             "channel": frame.channel,
             "subtype": frame.subtype,
             "status_code": frame.status_code,
@@ -63,6 +66,10 @@ def frame_evidence(capture_id: str, frame: Frame) -> FrameEvidence:
             "akm": list(frame.akm),
             "pairwise": list(frame.pairwise),
             "group": list(frame.group),
+            "rsn_version": frame.rsn_version,
+            "rsn_capabilities": frame.rsn_capabilities,
+            "rsn_group_management_cipher": list(frame.rsn_group_management_cipher),
+            "rsn_extension_capabilities": list(frame.rsn_extension_capabilities),
             "eapol_type": frame.eapol_type,
             "eapol_version": frame.eapol_version,
             "eapol_length": frame.eapol_length,
@@ -86,5 +93,5 @@ def frame_evidence(capture_id: str, frame: Frame) -> FrameEvidence:
             "mic_present": frame.mic_present,
             "tshark_message": frame.tshark_message,
         },
-        warnings=warnings,
+        warnings=list(dict.fromkeys(warnings)),
     )

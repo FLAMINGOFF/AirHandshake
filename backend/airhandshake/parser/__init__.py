@@ -24,8 +24,9 @@ from .capture import (
     detect_format,
     inspect_layout,
 )
-from .fields import FIELD_NAMES, OPTIONAL, check_frame_number, decode_frame, number
+from .fields import FIELD_NAMES, OPTIONAL, check_frame_number, number
 from .process import TsharkProcess, checkpoint
+from .retention import EvidenceRetention
 
 __all__ = [
     "Interface",
@@ -53,9 +54,10 @@ class ParserCapabilities:
 @dataclass(frozen=True)
 class ParseLimits:
     seconds: float = 60
-    max_frames: int = 250_000
+    max_frames: int = 3_300_000
     max_related_frames: int = 50_000
     max_output_bytes: int = 256 * 1024 * 1024
+    max_related_frames_hard: int = 75_000
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,9 @@ class ParseResult:
     limitations: tuple[str, ...]
     interfaces: tuple[Interface, ...]
     tshark_version: str | None
+    protected_frame_count: int = 0
+    dropped_evidence_count: int = 0
+    scan_complete: bool = False
 
 
 def _discover() -> Path | None:
@@ -188,7 +193,6 @@ def parse_capture(
             "CAPTURE_LAYOUT_UNSUPPORTED", "当前 TShark 无法区分抓包中的多个 pcapng section。"
         )
 
-    frames: list[Frame] = []
     limitations: list[str] = []
     supported_links = WIRELESS | {ETHERNET}
     if layout.interfaces and all(
@@ -202,7 +206,9 @@ def parse_capture(
     if layout.rounding_required:
         limitations.append("部分接口的原始时间精度无法用整数纳秒表示，TShark 输出可能发生舍入。")
     interfaces = {(item.section_number, item.interface_id): item for item in layout.interfaces}
-    nonce_salt = secrets.token_bytes(16)
+    evidence = EvidenceRetention(
+        bounds.max_related_frames, bounds.max_related_frames_hard, secrets.token_bytes(16)
+    )
     number_seen = 0
     stop_reason: str | None = None
 
@@ -247,11 +253,7 @@ def parse_capture(
                         row, layout.format, layout.section_count, interfaces
                     )
                     if interface.link_type in supported_links:
-                        frame = decode_frame(row, frame_number, interface, nonce_salt)
-                        if frame is not None:
-                            if len(frames) >= bounds.max_related_frames:
-                                raise ParseError("RELATED_FRAME_LIMIT", "解析已达到相关帧数上限。")
-                            frames.append(frame)
+                        evidence.observe(row, frame_number, interface)
                     number_seen = frame_number
                     if progress is not None and (number_seen == 1 or number_seen % 256 == 0):
                         progress(number_seen)
@@ -271,14 +273,24 @@ def parse_capture(
             raise ParseError("CAPTURE_DAMAGED", "抓包容器损坏或包含截断的记录。")
         stop_reason = "CAPTURE_DAMAGED"
         limitations.append("抓包容器包含损坏或截断的记录。")
+    scan_complete = stop_reason is None
+    if evidence.dropped_frames:
+        limitations.append(
+            f"达到证据软上限，省略 {evidence.dropped_frames} 条非关键证据。"
+            "后续仍检查了 EAPOL 和无线管理事件。"
+        )
+        stop_reason = stop_reason or "RELATED_FRAME_LIMIT"
     if progress is not None:
         progress(number_seen)
     return ParseResult(
-        frames,
+        evidence.frames,
         layout.format,
         number_seen,
         stop_reason,
         tuple(limitations),
         layout.interfaces,
         capabilities.version,
+        evidence.protected_frames,
+        evidence.dropped_frames,
+        scan_complete,
     )

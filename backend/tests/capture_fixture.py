@@ -9,6 +9,8 @@ from __future__ import annotations
 import argparse
 import struct
 import zlib
+from collections.abc import Iterable
+from itertools import chain, repeat
 from pathlib import Path
 
 AP = bytes.fromhex("020000000001")
@@ -95,11 +97,14 @@ def _frames(scenario: str, ssid: bytes, radiotap: bool) -> list[bytes]:
     return frames
 
 
-def _pcap(path: Path, frames: list[bytes], link: int) -> None:
+def _pcap(path: Path, frames: Iterable[bytes], link: int) -> None:
     with path.open("wb") as stream:
         stream.write(struct.pack("<IHHIIII", 0xA1B2C3D4, 2, 4, 0, 0, 65_535, link))
         for index, frame in enumerate(frames):
-            stream.write(struct.pack("<IIII", EPOCH, index * 1000, len(frame), len(frame)))
+            seconds, microseconds = divmod(index * 1000, 1_000_000)
+            stream.write(
+                struct.pack("<IIII", EPOCH + seconds, microseconds, len(frame), len(frame))
+            )
             stream.write(frame)
 
 
@@ -154,6 +159,26 @@ def make_ethernet_capture(path: Path) -> Path:
         source, destination = (AP, STA) if message in {1, 3} else (STA, AP)
         frames.append(destination + source + b"\x88\x8e" + wireless[32:])
     _pcap(path, frames, 1)
+    return path
+
+
+def make_busy_capture(path: Path, traffic: str, count: int) -> Path:
+    """Prefix the synthetic key exchange with unrelated or repeated observations."""
+    frames = _frames("complete", SSID, False)
+    if traffic == "protected":
+        background = (
+            _wlan_header(0x4208, STA, AP, AP, index % 4096)
+            + bytes.fromhex("0100002000000000")
+            + b"\xa5" * 60
+            for index in range(count)
+        )
+    elif traffic == "ack":
+        background = repeat(struct.pack("<HH", 0x00D4, 0) + STA, count)
+    elif traffic == "beacon":
+        background = (_management_frames(f"changed-{index}".encode())[0] for index in range(count))
+    else:
+        raise ValueError(f"Unknown synthetic traffic: {traffic}")
+    _pcap(path, chain(frames[:3], background, frames[3:]), 105)
     return path
 
 

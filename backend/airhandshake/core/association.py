@@ -71,6 +71,8 @@ class Attempt:
         return self.m2_selection or from_request
 
     def profile(self) -> NegotiatedProfile:
+        if self.first.integrity_limited:
+            return NegotiatedProfile(state="unknown")
         requested = selection(self.association_request) if self.association_request else None
         akm, pairwise = self.selection or ((), ())
         version = descriptor_version(self.first)

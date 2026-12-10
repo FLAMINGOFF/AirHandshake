@@ -299,3 +299,81 @@ def test_cancellation_interrupts_the_domain_pass():
     cancelled.set()
     with pytest.raises(InterruptedError):
         analyse_frames([message(1, 1)], capture_id="cancel", cancelled=cancelled)
+
+
+def test_protected_frame_count_retains_limitation_when_no_sample_is_indexed():
+    result = analyse_frames(
+        [message(1, 1), message(2, 2)],
+        capture_id="protected-count",
+        protected_frame_count=10,
+    )
+    assert len(result.frames) == 2
+    assert "受保护且无法解析的帧可能包含重协商消息。" in result.limitations
+    assert result.attempts[0].followup_observations == []
+
+
+@pytest.mark.parametrize(
+    ("subtype", "outbound", "status_code", "reason_code"),
+    [
+        (0x00, False, None, None),
+        (0x0B, True, None, None),
+        (0x0C, True, None, 7),
+        (0x01, True, 17, None),
+    ],
+)
+def test_bad_fcs_management_frame_does_not_interrupt_complete_exchange(
+    subtype, outbound, status_code, reason_code
+):
+    suspect = Frame(
+        frame_number=4,
+        stream_key=STREAM,
+        bssid=AP,
+        ta=AP if outbound else STA,
+        ra=STA if outbound else AP,
+        subtype=subtype,
+        status_code=status_code,
+        reason_code=reason_code,
+        ssid=b"wrong network",
+        fcs_status=0,
+    )
+    result = analyze(
+        [association(), message(2, 1), message(3, 2), suspect, message(5, 3), message(6, 4)]
+    )
+    (attempt,) = result.attempts
+    assert attempt.observation_status == "complete"
+    assert attempt.followup_observations == []
+    assert [item.frame_number for item in attempt.events] == [2, 3, 5, 6]
+    assert [item.frame_number for item in result.frames] == list(range(1, 7))
+    (finding,) = result.findings
+    assert finding.rule_id == "PARSER_DATA_LIMITED"
+    assert [item.frame_number for item in finding.evidence_frame_refs] == [4]
+
+
+@pytest.mark.parametrize("failure", [{"fcs_status": 0}, {"truncated": True}, {"malformed": True}])
+def test_unreliable_beacon_never_replaces_an_observed_ssid(failure):
+    trusted = Frame(
+        frame_number=1,
+        stream_key=STREAM,
+        bssid=AP,
+        ta=AP,
+        ra="ff:ff:ff:ff:ff:ff",
+        subtype=0x08,
+        ssid=b"Air Lab",
+    )
+    suspect = replace(trusted, frame_number=2, ssid=b"wrong network", **failure)
+    result = analyze([trusted, suspect, message(3, 1), message(4, 2)])
+    assert result.attempts[0].peer_context.ssid_display == "Air Lab"
+    assert result.frames[1].fields["ssid_display"] == "wrong network"
+    assert result.findings[0].rule_id == "PARSER_DATA_LIMITED"
+    assert result.findings[0].evidence_frame_refs[0].frame_number == 2
+
+
+def test_invalid_key_frame_cannot_supply_profile_fields():
+    untrusted = message(1, 2, fcs_status=0, akm=("00:0f:ac:8",), pairwise=(CCMP,))
+    result = analyze([untrusted])
+    (attempt,) = result.attempts
+    assert attempt.events[0].classification == "ambiguous"
+    assert attempt.peer_context.profile.state == "unknown"
+    assert attempt.peer_context.profile.descriptor_type is None
+    assert attempt.peer_context.profile.evidence_frame_numbers == []
+    assert result.frames[0].fields["descriptor_type"] == 2

@@ -12,4 +12,8 @@ describe("labels", () => {
     expect(stopReasonLabel("RELATED_FRAME_LIMIT")).toBe("达到相关帧数上限");
     expect(stopReasonLabel("SOMETHING_NEW")).toContain("SOMETHING_NEW");
   });
+
+  it("distinguishes the hard evidence limit from the normal cap", () => {
+    expect(stopReasonLabel("RELATED_FRAME_HARD_LIMIT")).toBe("达到证据帧硬上限");
+  });
 });

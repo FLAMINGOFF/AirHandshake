@@ -26,6 +26,7 @@ class ResourceLimits(BaseModel):
     max_upload_bytes: int
     max_frames: int
     max_events: int
+    max_events_hard: int
     timeout_seconds: float
     max_captures: int
     max_tasks: int
@@ -41,6 +42,9 @@ class SystemResponse(BaseModel):
 class Scope(BaseModel):
     processed_frames: int
     related_frames: int
+    dropped_evidence_frames: int = 0
+    protected_frames: int = 0
+    scan_complete: bool | None = None
 
 
 class CaptureReceipt(BaseModel):

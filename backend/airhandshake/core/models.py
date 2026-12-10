@@ -48,6 +48,10 @@ class Frame:
     akm: tuple[str, ...] = ()
     pairwise: tuple[str, ...] = ()
     group: tuple[str, ...] = ()
+    rsn_version: int | None = None
+    rsn_capabilities: int | None = None
+    rsn_group_management_cipher: tuple[str, ...] = ()
+    rsn_extension_capabilities: tuple[str, ...] = ()
     eapol_type: int | None = None
     eapol_version: int | None = None
     eapol_length: int | None = None
@@ -61,6 +65,11 @@ class Frame:
     tshark_message: int | None = None
     truncated: bool = False
     warnings: tuple[str, ...] = ()
+    malformed: bool = False
+
+    @property
+    def integrity_limited(self) -> bool:
+        return self.truncated or self.malformed or self.fcs_status == 0
 
 
 NormalizedFrame = Frame

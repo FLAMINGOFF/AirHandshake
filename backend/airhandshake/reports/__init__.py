@@ -28,6 +28,7 @@ _STOP_REASONS = {
     "TIME_LIMIT": "解析达到时间上限。",
     "FRAME_LIMIT": "解析达到扫描帧数上限。",
     "RELATED_FRAME_LIMIT": "解析达到相关帧数上限。",
+    "RELATED_FRAME_HARD_LIMIT": "解析达到证据硬上限，提前停止扫描。",
     "OUTPUT_LIMIT": "解析达到输出上限。",
     "TSHARK_READ_FAILED": "解析器提前结束。",
     "CAPTURE_DAMAGED": "捕获容器存在损坏或截断。",

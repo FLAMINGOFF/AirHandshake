@@ -66,6 +66,13 @@ def identify_peer(frame: Frame) -> tuple[str, Direction] | None:
 
 def classify(frame: Frame, direction: Direction) -> tuple[Role, Classification, list[str]]:
     info = frame.key_info
+    if frame.integrity_limited:
+        guess = _PATTERNS.get((direction, info & MESSAGE_FLAGS)) if info is not None else None
+        return (
+            guess or "unknown",
+            "ambiguous",
+            ["捕获截断、解析错误或帧校验异常，字段完整性待复核。"],
+        )
     if info is None:
         return "unknown", "ambiguous", ["缺少可辨认的 Key Information 字段。"]
     if info & (ERROR | REQUEST):
@@ -83,9 +90,6 @@ def classify(frame: Frame, direction: Direction) -> tuple[Role, Classification, 
     reasons = [f"报文方向及 ACK、MIC、Install、Secure 标志组合符合 {role}。"]
     if frame.tshark_message is not None and role != f"M{frame.tshark_message}":
         reasons.append(f"TShark 的 M{frame.tshark_message} 提示与该组合冲突。")
-        return role, "ambiguous", reasons
-    if frame.truncated or frame.fcs_status == 0:
-        reasons.append("捕获截断或帧校验异常，字段完整性待复核。")
         return role, "ambiguous", reasons
     if counter(frame) is None:
         reasons.append("缺少有效的 replay counter。")

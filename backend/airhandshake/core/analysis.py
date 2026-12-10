@@ -229,6 +229,7 @@ def analyse_frames(
     window_seconds: int = 30,
     limitations: Iterable[str] = (),
     cancelled: Event | None = None,
+    protected_frame_count: int | None = None,
 ) -> Analysis:
     """Preserve original frame order and retain unresolved observations."""
 
@@ -245,7 +246,7 @@ def analyse_frames(
     limited_frames: list[int] = []
     unsupported_eapol: list[int] = []
     saw_eapol = False
-    protected_eapol_unknown = False
+    protected_eapol_unknown = bool(protected_frame_count)
     candidate_search_limited = False
     for frame in sorted(frames, key=lambda item: item.frame_number):
         if cancelled is not None and cancelled.is_set():
@@ -257,16 +258,24 @@ def analyse_frames(
             if previous is not None and now <= previous:
                 nonmonotonic.append(frame.frame_number)
             latest_times[frame.stream_key] = now
-        if frame.truncated or frame.warnings or frame.fcs_status == 0:
+        if frame.integrity_limited or frame.warnings:
             limited_frames.append(frame.frame_number)
         if frame.eapol_type is not None or frame.key_info is not None:
             saw_eapol = True
-        if protected_data_frame(frame) and frame.eapol_type is None:
+        key_exchange = frame.eapol_type == 3 or frame.key_info is not None
+        if frame.integrity_limited and not key_exchange:
+            continue
+        if (
+            protected_frame_count is None
+            and protected_data_frame(frame)
+            and frame.eapol_type is None
+        ):
             protected_eapol_unknown = True
-        if finding := management_finding(capture_id, frame):
+        if not frame.integrity_limited and (finding := management_finding(capture_id, frame)):
             findings.append(finding)
 
-        if frame.bssid and frame.subtype in BEACONS and frame.ssid is not None:
+        subtype = None if frame.integrity_limited else frame.subtype
+        if frame.bssid and subtype in BEACONS and frame.ssid is not None:
             key = frame.stream_key, frame.bssid
             if key not in networks or ssid_label(frame.ssid) is not None:
                 networks[key] = frame
@@ -278,7 +287,7 @@ def analyse_frames(
         sta, direction = identity
         peer_key = frame.stream_key, frame.bssid, sta
         peer = peers.setdefault(peer_key, Peer())
-        if frame.subtype in ASSOCIATION_REQUESTS and direction == "sta_to_ap":
+        if subtype in ASSOCIATION_REQUESTS and direction == "sta_to_ap":
             previous_request = peer.association_request
             if not (
                 frame.retry
@@ -287,15 +296,15 @@ def analyse_frames(
                 and frame.sequence == previous_request.sequence
             ):
                 peer.reset(frame)
-        elif frame.subtype == AUTHENTICATION and not frame.retry:
+        elif subtype == AUTHENTICATION and not frame.retry:
             peer.reset()
-        elif frame.subtype in ASSOCIATION_RESPONSES and frame.status_code not in {None, 0}:
+        elif subtype in ASSOCIATION_RESPONSES and frame.status_code not in {None, 0}:
             peer.reset()
-        elif frame.subtype in DISCONNECTS:
+        elif subtype in DISCONNECTS:
             record_followup(peer, frame, "disconnect_frame_seen", window_seconds)
             peer.reset()
 
-        if frame.eapol_type == 3 or frame.key_info is not None:
+        if key_exchange:
             exchange = associate(
                 frame, peer, direction, frame.bssid, sta, networks.get(peer_key[:2]), window_seconds
             )
@@ -343,7 +352,7 @@ def associate(
     window_seconds: int,
 ) -> Attempt | None:
     role, classification, _ = classify(frame, direction)
-    active = peer.within_window(frame, window_seconds)
+    active = [] if frame.integrity_limited else peer.within_window(frame, window_seconds)
     selected = selection(frame) if role == "M2" else None
     candidates = []
     if role in ORDER and classification != "ambiguous":
@@ -366,8 +375,8 @@ def associate(
         first=frame,
         ap=ap,
         sta=sta,
-        association_request=peer.association_request,
-        broadcast=broadcast,
+        association_request=None if frame.integrity_limited else peer.association_request,
+        broadcast=None if frame.integrity_limited else broadcast,
         ambiguous=peer.overflow and role in ORDER,
     )
     result.append(frame, role, direction, None, related)

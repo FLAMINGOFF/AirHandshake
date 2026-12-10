@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import os
 import threading
+import zlib
 from pathlib import Path
 
 import pytest
+from airhandshake.core import analyse_frames
 from airhandshake.core.classification import classify, identify_peer
 from airhandshake.parser import (
     ParseCancelled,
@@ -15,7 +17,16 @@ from airhandshake.parser import (
     probe_capabilities,
 )
 from airhandshake.parser.capture import inspect_layout
-from capture_fixture import REPLAY, SSID, make_capture, make_ethernet_capture
+from capture_fixture import (
+    REPLAY,
+    SSID,
+    _frames,
+    _management_frames,
+    _pcap,
+    _rsn,
+    make_capture,
+    make_ethernet_capture,
+)
 
 
 @pytest.fixture(scope="module")
@@ -170,3 +181,100 @@ def test_unknown_capture_link_type(tshark, tmp_path):
     with pytest.raises(ParseError) as error:
         parse_capture(capture)
     assert error.value.code == "LINK_TYPE_UNSUPPORTED"
+
+
+def test_repeated_broadcasts_are_not_retained(tshark, tmp_path):
+    path = tmp_path / "broadcasts.pcap"
+    frames = _frames("complete", SSID, False)
+    beacon = frames[0]
+    probe_response = b"\x50" + beacon[1:]
+    changed = _management_frames(b"changed")[0]
+    _pcap(path, [beacon, beacon, probe_response, changed, changed, *frames[1:]], 105)
+    result = parse_capture(path)
+    assert result.scan_complete
+    assert result.stop_reason is None
+    assert result.processed_frames == 11
+    assert [frame.frame_number for frame in result.frames] == [1, 4, 6, 7, 8, 9, 10, 11]
+
+
+def test_broadcast_rsn_capability_changes_remain_in_evidence(tshark, tmp_path):
+    path = tmp_path / "broadcast-rsn-capabilities.pcap"
+    beacon = _frames("complete", SSID, False)[0]
+    pmf_capable = beacon[:-2] + b"\x80\x00"
+    rsn = _rsn()
+    # Include the optional zero PMKID count followed by a BIP-CMAC-128 selector.
+    extra = b"\x00\x00\x00\x0f\xac\x06"
+    rsn_with_management = bytes([rsn[0], rsn[1] + len(extra)]) + rsn[2:-2] + b"\x80\x00" + extra
+    group_management = beacon[: -len(rsn)] + rsn_with_management
+    rsn_extension = group_management + b"\xf4\x02\x21\x01"
+    changed_extension = group_management + b"\xf4\x02\x21\x02"
+    _pcap(
+        path,
+        [beacon, pmf_capable, pmf_capable, group_management, rsn_extension, changed_extension],
+        105,
+    )
+    parsed = parse_capture(path)
+    assert parsed.processed_frames == 6
+    assert [frame.frame_number for frame in parsed.frames] == [1, 2, 4, 5, 6]
+    evidence = analyse_frames(parsed.frames, capture_id="advertised-rsn-test").frames
+    assert [frame.fields["rsn_capabilities"] for frame in evidence] == [0, 128, 128, 128, 128]
+    assert evidence[2].fields["rsn_group_management_cipher"] == ["00:0f:ac:6"]
+    assert evidence[3].fields["rsn_extension_capabilities"] == ["0x21", "0x01"]
+    assert evidence[4].fields["rsn_extension_capabilities"] == ["0x21", "0x02"]
+    assert all(not any("pmkid" in key for key in frame.fields) for frame in evidence)
+
+
+def test_hard_evidence_cap_preserves_reported_scan_prefix(tshark, tmp_path):
+    capture = make_capture(tmp_path / "evidence-hard-cap.pcap")
+    result = parse_capture(
+        capture, limits=ParseLimits(max_related_frames=3, max_related_frames_hard=6)
+    )
+    assert result.stop_reason == "RELATED_FRAME_HARD_LIMIT"
+    assert not result.scan_complete
+    assert result.processed_frames == 6
+    assert [frame.frame_number for frame in result.frames] == list(range(1, 7))
+
+
+@pytest.mark.parametrize("bad_flag_only", [True, False])
+def test_bad_radiotap_management_is_evidence_without_reconstruction(
+    tshark, tmp_path, bad_flag_only
+):
+    path = tmp_path / "bad-management.pcap"
+    frames = _frames("complete", SSID, False)
+    changed_beacon, bad_association, _ = _management_frames(b"foreign-ssid")
+    annotated = [*frames[:5], bad_association, changed_beacon, frames[0], *frames[5:]]
+    packets = []
+    for number, frame in enumerate(annotated, 1):
+        bad = number in {6, 7}
+        prefix = b"\x00\x00\x09\x00\x02\x00\x00\x00"
+        if bad and bad_flag_only:
+            packets.append(prefix + b"\x40" + frame)
+        else:
+            checksum = (zlib.crc32(frame) ^ bad).to_bytes(4, "little")
+            packets.append(prefix + b"\x10" + frame + checksum)
+    _pcap(path, packets, 127)
+
+    parsed = parse_capture(path)
+    assert [
+        (frame.frame_number, frame.fcs_status) for frame in parsed.frames if frame.fcs_status == 0
+    ] == [(6, 0), (7, 0)]
+    assert [frame.frame_number for frame in parsed.frames] == [1, 2, 3, 4, 5, 6, 7, 9, 10]
+    analysis = analyse_frames(parsed.frames, capture_id="radiotap-test")
+    (attempt,) = analysis.attempts
+    assert attempt.observation_status == "complete"
+    assert attempt.peer_context.ssid_hex == SSID.hex()
+    (diagnostic,) = [
+        finding for finding in analysis.findings if finding.rule_id == "PARSER_DATA_LIMITED"
+    ]
+    assert [reference.frame_number for reference in diagnostic.evidence_frame_refs] == [6, 7]
+
+
+def test_tshark_malformed_management_frame_keeps_integrity_flag(tshark, tmp_path):
+    path = tmp_path / "malformed-management.pcap"
+    frames = _frames("complete", SSID, False)
+    _pcap(path, [*frames[:5], frames[1][:25], *frames[5:]], 105)
+    parsed = parse_capture(path)
+    assert parsed.frames[5].malformed
+    analysis = analyse_frames(parsed.frames, capture_id="malformed-test")
+    (attempt,) = analysis.attempts
+    assert attempt.observation_status == "complete"
