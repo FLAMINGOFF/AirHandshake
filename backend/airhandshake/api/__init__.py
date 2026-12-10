@@ -2,6 +2,7 @@
 
 import hmac
 import secrets
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, TypeVar
@@ -75,7 +76,11 @@ def _json_schema(model: type[BaseModel]) -> dict:
 
 
 def create_app(
-    *, port: int = 8765, token: str | None = None, web_dir: Path | None = None
+    *,
+    port: int = 8765,
+    token: str | None = None,
+    web_dir: Path | None = None,
+    on_shutdown: Callable[[], None] | None = None,
 ) -> FastAPI:
     authority = f"127.0.0.1:{port}"
     origin = f"http://{authority}"
@@ -85,11 +90,19 @@ def create_app(
     async def lifespan(app: FastAPI):
         jobs = await run_in_threadpool(JobManager)
         app.state.jobs = jobs
+
+        def shutdown() -> None:
+            try:
+                jobs.close()
+            finally:
+                if on_shutdown is not None:
+                    on_shutdown()
+
         try:
             print_status(jobs.security_message)
             yield
         finally:
-            await run_in_threadpool(jobs.close)
+            await run_in_threadpool(shutdown)
 
     app = FastAPI(
         title="AirHandshake Local API",

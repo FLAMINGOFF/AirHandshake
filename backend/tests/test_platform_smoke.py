@@ -93,10 +93,11 @@ def start_launcher(handoff, *arguments, env=None):
     )
 
 
-def stop_launcher(process):
+def stop_launcher(process, *, stop_signal=None):
     if process.poll() is None:
-        stop = signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGINT
-        process.send_signal(stop)
+        if stop_signal is None:
+            stop_signal = signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGINT
+        process.send_signal(stop_signal)
     try:
         return process.communicate(timeout=15)
     except subprocess.TimeoutExpired:
@@ -225,6 +226,19 @@ def test_headless_launch_with_legacy_console_encoding(tmp_path):
             stdout, stderr = stop_launcher(process)
     assert origin in stdout and "TShark" in stdout
     assert "UnicodeEncodeError" not in stderr and "Traceback" not in stderr
+    assert not list(tmp_path.iterdir())
+
+
+def test_shutdown_unlinks_handoff_before_reraising_the_termination_signal(tmp_path):
+    handoff = tmp_path / "shutdown.txt"
+    env = launcher_env(TEMP=str(tmp_path), TMP=str(tmp_path), TMPDIR=str(tmp_path))
+    stop_signal = signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM
+    with windows_console():
+        process = start_launcher(handoff, "--port", str(free_port()), env=env)
+        try:
+            wait_for_link(handoff, process)
+        finally:
+            stop_launcher(process, stop_signal=stop_signal)
     assert not list(tmp_path.iterdir())
 
 

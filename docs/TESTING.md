@@ -20,6 +20,8 @@ The browser suite uses the local build in `apps/web/dist` and the demo build in 
 
 The browserless platform smoke uses `--no-browser --launch-url-file` and exercises startup, system status, a real TShark parse, an authenticated report download, and deletion through HTTP. The request carries a filename with Chinese text, spaces and punctuation. The workspace path also includes Chinese text and spaces. [Platform smoke test](../backend/tests/test_platform_smoke.py)
 
+A shutdown regression sends Ctrl+Break on Windows or SIGTERM on POSIX. It checks that the temporary workspace and the private startup URL file are gone when the process exits. The launcher removes its link during application shutdown, before Uvicorn restores and re-raises the signal.
+
 The CI backend matrix targets Python 3.11, 3.12 and 3.13 on Ubuntu, and Python 3.12 on Windows and macOS. Ubuntu obtains TShark from the Wireshark stable PPA. Each platform job prints the installed version before running the backend suite.
 
 Regenerate the API, report and frontend contracts together. [Schema commands](API_CHANGES.md#regenerate-contracts)

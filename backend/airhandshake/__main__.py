@@ -107,7 +107,14 @@ async def _serve_listener(args, listener: socket.socket) -> None:
     token = secrets.token_urlsafe(32)
     address = f"http://{LOOPBACK}:{port}/"
     url = f"{address}#token={token}"
-    app = create_app(port=port, token=token, web_dir=args.web_dir)
+    handoff: tuple[Path, os.stat_result] | None = None
+
+    def remove_handoff() -> None:
+        if handoff is not None:
+            _remove_launch_url(*handoff)
+
+    # Uvicorn can re-raise a termination signal after its lifespan shutdown.
+    app = create_app(port=port, token=token, web_dir=args.web_dir, on_shutdown=remove_handoff)
     server = uvicorn.Server(
         uvicorn.Config(
             app,
@@ -118,7 +125,6 @@ async def _serve_listener(args, listener: socket.socket) -> None:
             log_level="warning",
         )
     )
-    handoff: tuple[Path, os.stat_result] | None = None
 
     async def launch() -> None:
         nonlocal handoff
@@ -133,7 +139,7 @@ async def _serve_listener(args, listener: socket.socket) -> None:
                 opened = await asyncio.to_thread(webbrowser.open, url)
             except webbrowser.Error:
                 pass
-        if not opened and handoff is None:
+        if not opened and handoff is None and not server.should_exit:
             handoff = _write_url(url, None)
             print_status(f"请从此本机文件读取启动链接：{handoff[0]}")
 
@@ -153,8 +159,7 @@ async def _serve_listener(args, listener: socket.socket) -> None:
         await serve_task
     finally:
         launch_task.cancel()
-        if handoff is not None:
-            _remove_launch_url(*handoff)
+        remove_handoff()
 
 
 def main() -> None:
