@@ -59,7 +59,9 @@ class EvidenceRetention:
         if frame is None:
             return
         usable = not frame.integrity_limited
-        critical = eapol or frame.subtype in CONTEXT_SUBTYPES
+        # Damaged management frames stay visible as evidence below the soft limit, but they
+        # cannot reconstruct context, so they must not consume the critical evidence budget.
+        critical = eapol or (usable and frame.subtype in CONTEXT_SUBTYPES)
         peer = identify_peer(frame) if usable and (critical or pending is not None) else None
         if pending is not None and (peer is None or peer[0] != pending[2]):
             return

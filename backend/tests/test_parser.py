@@ -236,6 +236,42 @@ def test_hard_evidence_cap_preserves_reported_scan_prefix(tshark, tmp_path):
     assert [frame.frame_number for frame in result.frames] == list(range(1, 7))
 
 
+def test_damaged_management_flood_does_not_exhaust_critical_evidence(tshark, tmp_path):
+    path = tmp_path / "damaged-management-flood.pcap"
+    frames = _frames("complete", SSID, False)
+    _, damaged_request, _ = _management_frames(b"flood")
+    prefix = b"\x00\x00\x09\x00\x02\x00\x00\x00\x10"
+
+    def radiotap(frame: bytes, damaged: bool = False) -> bytes:
+        return prefix + frame + (zlib.crc32(frame) ^ damaged).to_bytes(4, "little")
+
+    flood = 10
+    _pcap(
+        path,
+        [
+            *(radiotap(frame) for frame in frames[:3]),
+            *(radiotap(damaged_request, True) for _ in range(flood)),
+            *(radiotap(frame) for frame in frames[3:]),
+        ],
+        127,
+    )
+    result = parse_capture(
+        path, limits=ParseLimits(max_related_frames=3, max_related_frames_hard=7)
+    )
+    assert result.scan_complete
+    assert result.stop_reason == "RELATED_FRAME_LIMIT"
+    assert result.processed_frames == flood + 7
+    assert result.dropped_evidence_count == flood
+    assert [frame.frame_number for frame in result.frames] == [
+        1,
+        2,
+        3,
+        *range(flood + 4, flood + 8),
+    ]
+    (attempt,) = analyse_frames(result.frames, capture_id="damaged-flood-test").attempts
+    assert attempt.observation_status == "complete"
+
+
 @pytest.mark.parametrize("bad_flag_only", [True, False])
 def test_bad_radiotap_management_is_evidence_without_reconstruction(
     tshark, tmp_path, bad_flag_only
