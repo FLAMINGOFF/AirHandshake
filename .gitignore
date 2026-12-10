@@ -21,6 +21,8 @@ playwright-report/
 *.pcapng.zst
 /fixtures/generated/
 /fixtures/private/
+# The independently generated public lab vector is part of the test suite.
+!/fixtures/public/*.pcapng
 /reports/
 *.sqlite
 *.sqlite-*

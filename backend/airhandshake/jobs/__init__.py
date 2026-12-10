@@ -6,11 +6,15 @@ from dataclasses import asdict, dataclass, field
 from functools import partial
 from pathlib import Path
 from threading import Event, RLock
+from time import monotonic
 from uuid import uuid4
 
 from airhandshake import __version__
 from airhandshake.core import analyse_frames
-from airhandshake.core.models import RULE_VERSION
+from airhandshake.core.models import RULE_VERSION, HandshakeAttempt
+from airhandshake.core.readiness import VerificationPlan, apply_assessment, assess_attempt
+from airhandshake.crypto import candidate_problem
+from airhandshake.crypto.verify import run_verification
 from airhandshake.parser import (
     ParseCancelled,
     ParseError,
@@ -19,6 +23,7 @@ from airhandshake.parser import (
     parse_capture,
     probe_capabilities,
 )
+from airhandshake.parser.material import extract_materials
 from airhandshake.parser.security import version_advisory
 from airhandshake.reports import make_report, render_report
 from airhandshake.storage import SessionIndex, retry_locked_removal
@@ -27,6 +32,9 @@ MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 MAX_CAPTURES = 12
 MAX_TASKS = 4
 MAX_REPORTS_PER_CAPTURE = 8
+MAX_VERIFICATIONS_PER_CAPTURE = 16
+VERIFY_SECONDS = 30
+KEY_ROLES = frozenset({"M1", "M2", "M3", "M4"})
 MAX_REPORT_BYTES = 8 * 1024 * 1024
 SCHEMA_VERSION = "1"
 ANALYSIS_VERSION = "1"
@@ -87,6 +95,8 @@ class Job:
     result_ref: dict | None = None
     stop_reason: str | None = None
     error: dict | None = None
+    candidate_count: int = 0
+    tested_candidates: int = 0
 
     def scope(self) -> dict:
         return {
@@ -108,6 +118,12 @@ class Job:
             "processed_scope": self.scope(),
             "stop_reason": self.stop_reason,
             "error": self.error,
+            "verification_progress": {
+                "candidate_count": self.candidate_count,
+                "tested_count": self.tested_candidates,
+            }
+            if self.kind == "verify"
+            else None,
         }
 
 
@@ -268,6 +284,24 @@ class JobManager:
             )
             if job.cancelled.is_set():
                 raise ParseCancelled()
+            # Raw key records are read before the upload copy is removed in the finally block.
+            needed = {
+                event.frame_number
+                for attempt in analysis.attempts
+                for event in attempt.events
+                if event.role in KEY_ROLES
+            }
+            materials = extract_materials(
+                capture.path,
+                {
+                    frame.frame_number: frame
+                    for frame in result.frames
+                    if frame.frame_number in needed
+                },
+                cancelled=job.cancelled,
+            )
+            for attempt in analysis.attempts:
+                apply_assessment(capture.capture_id, attempt, materials)
             model = analysis.model_dump(mode="json")
             state = "partial" if result.stop_reason is not None else "ready"
             summary = {
@@ -296,7 +330,11 @@ class JobManager:
                     self._mark_cancelled(job)
                     return
                 self.index.save_analysis(
-                    capture.capture_id, summary, model["attempts"], model["frames"]
+                    capture.capture_id,
+                    summary,
+                    model["attempts"],
+                    model["frames"],
+                    materials.values(),
                 )
                 job.result_ref = {
                     "capture_id": capture.capture_id,
@@ -363,9 +401,14 @@ class JobManager:
         with self.lock:
             return self._attempt(attempt_id)[1]
 
+    def _materials(self, capture_id: str, attempt: HandshakeAttempt):
+        return self.index.materials(
+            capture_id, (event.frame_number for event in attempt.events if event.role in KEY_ROLES)
+        )
+
     def update_context(self, attempt_id: str, base_version: int, ssid_hex: str) -> dict:
         with self.lock:
-            _, attempt = self._attempt(attempt_id)
+            capture_id, attempt = self._attempt(attempt_id)
             if attempt["context_version"] != base_version:
                 raise ServiceError(
                     409,
@@ -385,8 +428,132 @@ class JobManager:
                 ssid_source_after_exchange=False,
                 ssid_ambiguous=False,
             )
+            # Readiness is recomputed for the new context. Earlier results keep their version.
+            model = HandshakeAttempt.model_validate(attempt)
+            apply_assessment(capture_id, model, self._materials(capture_id, model))
+            attempt = model.model_dump(mode="json")
             self.index.update_attempt(attempt)
             return attempt
+
+    def start_verification(
+        self, attempt_id: str, context_version: int, candidates: list[tuple[str, str]]
+    ) -> dict:
+        """Queue a bounded candidate list. Candidate text stays in this job's arguments only."""
+        with self.lock:
+            capture_id, attempt = self._attempt(attempt_id)
+        identifiers = [candidate_id for candidate_id, _ in candidates]
+        duplicates = sorted({item for item in identifiers if identifiers.count(item) > 1})
+        if duplicates:
+            raise ServiceError(
+                422,
+                "CANDIDATE_ID_DUPLICATE",
+                "候选编号不能重复。",
+                details={"candidate_ids": duplicates},
+            )
+        problems = [
+            {"candidate_id": candidate_id, "reason": reason}
+            for candidate_id, passphrase in candidates
+            if (reason := candidate_problem(passphrase)) is not None
+        ]
+        if problems:
+            raise ServiceError(
+                422,
+                "CANDIDATE_INVALID",
+                "部分候选不符合输入要求：需为 8–63 个可打印 ASCII 字符，暂不支持 64 位十六进制 PSK。",
+                details={"candidates": problems},
+            )
+        with self.lock:
+            capture_id, attempt = self._attempt(attempt_id)
+            capture = self._capture(capture_id)
+            model = HandshakeAttempt.model_validate(attempt)
+            assessment = assess_attempt(model, self._materials(capture_id, model))
+            details = {
+                "context_version": model.context_version,
+                "readiness": assessment.readiness,
+                "reason_codes": assessment.detail.reason_codes,
+                "missing": assessment.detail.missing,
+                "ambiguous": assessment.detail.ambiguous,
+            }
+            if model.context_version != context_version:
+                raise ServiceError(
+                    409,
+                    "CONTEXT_CHANGED",
+                    "握手上下文已更新，请按新的上下文重新验证。",
+                    retryable=True,
+                    details=details,
+                )
+            if assessment.plan is None:
+                raise ServiceError(
+                    409, "VERIFY_NOT_READY", "当前材料不具备候选验证条件。", details=details
+                )
+            self._reserve_slot()
+            self._prune(capture, "verify", MAX_VERIFICATIONS_PER_CAPTURE)
+            job = Job(uuid4().hex, "verify", capture_id, candidate_count=len(candidates))
+            self._submit(capture, job, self._run_verify, assessment.plan, candidates)
+            return {"job_id": job.job_id}
+
+    def _run_verify(
+        self,
+        capture: Capture,
+        job: Job,
+        plan: VerificationPlan,
+        candidates: list[tuple[str, str]],
+    ) -> None:
+        try:
+            if not self._start(job, "verifying"):
+                return
+
+            def progress(tested: int) -> None:
+                with self.lock:
+                    job.tested_candidates = tested
+
+            result = run_verification(
+                plan,
+                candidates,
+                verification_id=job.job_id,
+                capture_id=capture.capture_id,
+                deadline=monotonic() + VERIFY_SECONDS,
+                cancelled=job.cancelled,
+                clock=monotonic,
+                progress=progress,
+            )
+            with self.lock:
+                job.tested_candidates = result.tested_count
+                if capture.deleting:
+                    self._mark_cancelled(job)
+                    return
+                if result.tested_count == 0 and result.state == "partial":
+                    job.state = "failed"
+                    job.stop_reason = "VERIFY_TIME_LIMIT"
+                    job.error = {
+                        "code": "VERIFY_TIME_LIMIT",
+                        "message": "验证达到时限，未完成任何候选。",
+                        "details": {},
+                        "retryable": True,
+                    }
+                    return
+                self.index.save_verification(result.model_dump(mode="json"))
+                job.result_ref = {"verification_id": result.verification_id}
+                job.stop_reason = result.stop_reason
+                job.state = result.state
+        except sqlite3.Error:
+            self._failure(
+                job, "INDEX_UNAVAILABLE", "无法保存验证结果。清理旧抓包后可重试。", retryable=True
+            )
+        except Exception:
+            self._failure(job, "VERIFICATION_FAILED", "无法完成候选验证。")
+
+    def verification(self, verification_id: str) -> dict:
+        with self.lock:
+            result = self.index.verification(verification_id)
+            if result is None:
+                raise _not_found("VERIFICATION_NOT_FOUND", "找不到此验证结果。")
+            self._capture(result["capture_id"])
+            current = self.index.attempt(result["attempt_id"])
+            result["context_current"] = (
+                current is not None and current[1]["context_version"] == result["context_version"]
+            )
+            return result
 
     def frame(self, capture_id: str, number: int) -> dict:
         with self.lock:
@@ -408,25 +575,38 @@ class JobManager:
                 attempts = [attempt]
             else:
                 attempts, _ = self.index.attempts(capture_id, 0, summary["observation_count"])
-            reports = capture.job_ids[1:]
-            if len(reports) >= MAX_REPORTS_PER_CAPTURE:
-                oldest = next(
-                    job_id for job_id in reports if self.jobs[job_id].state in TERMINAL_STATES
-                )
-                self.index.delete_report(oldest)
-                self.jobs.pop(oldest)
-                capture.job_ids.remove(oldest)
+            self._prune(capture, "report", MAX_REPORTS_PER_CAPTURE)
+            verifications = self.index.verifications(capture_id)
             job = Job(uuid4().hex, "report", capture_id)
-            self._submit(capture, job, self._run_report, format_, summary, attempts)
+            self._submit(capture, job, self._run_report, format_, summary, attempts, verifications)
             return {"job_id": job.job_id}
 
+    def _prune(self, capture: Capture, kind: str, limit: int) -> None:
+        """Drop the oldest finished result of one kind once a capture reaches its limit."""
+        owned = [job_id for job_id in capture.job_ids if self.jobs[job_id].kind == kind]
+        if len(owned) < limit:
+            return
+        oldest = next(job_id for job_id in owned if self.jobs[job_id].state in TERMINAL_STATES)
+        if kind == "report":
+            self.index.delete_report(oldest)
+        else:
+            self.index.delete_verification(oldest)
+        self.jobs.pop(oldest)
+        capture.job_ids.remove(oldest)
+
     def _run_report(
-        self, capture: Capture, job: Job, format_: str, summary: dict, attempts: list[dict]
+        self,
+        capture: Capture,
+        job: Job,
+        format_: str,
+        summary: dict,
+        attempts: list[dict],
+        verifications: list[dict],
     ) -> None:
         try:
             if not self._start(job, "exporting"):
                 return
-            content = render_report(make_report(summary, attempts), format_)
+            content = render_report(make_report(summary, attempts, verifications), format_)
             if len(content) > MAX_REPORT_BYTES:
                 self._failure(
                     job, "REPORT_SIZE_LIMIT", "报告超出大小上限，请选择单个握手尝试后重试。"

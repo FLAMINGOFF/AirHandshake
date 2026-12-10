@@ -6,10 +6,12 @@ import shutil
 import sqlite3
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from functools import partial
 from pathlib import Path
 from typing import Any
+
+from airhandshake.core.models import EapolMaterial
 
 WORKSPACE_PREFIX = "airhandshake-"
 WORKSPACE_MARKER = ".airhandshake-session-v1"
@@ -129,6 +131,23 @@ class SessionIndex:
                         format TEXT NOT NULL,
                         content BLOB NOT NULL
                     );
+                    CREATE TABLE materials (
+                        capture_id TEXT NOT NULL REFERENCES captures ON DELETE CASCADE,
+                        number INTEGER NOT NULL,
+                        status TEXT NOT NULL,
+                        eapol BLOB,
+                        transmitter TEXT,
+                        receiver TEXT,
+                        PRIMARY KEY (capture_id, number)
+                    );
+                    CREATE TABLE verifications (
+                        id TEXT PRIMARY KEY,
+                        capture_id TEXT NOT NULL REFERENCES captures ON DELETE CASCADE,
+                        attempt_id TEXT NOT NULL,
+                        context_version INTEGER NOT NULL,
+                        result TEXT NOT NULL
+                    );
+                    CREATE INDEX verifications_capture ON verifications(capture_id);
                     """
                 )
             except BaseException:
@@ -143,11 +162,30 @@ class SessionIndex:
         _remove_workspace(self.directory)
 
     def save_analysis(
-        self, capture_id: str, summary: dict, attempts: list[dict], frames: list[dict]
+        self,
+        capture_id: str,
+        summary: dict,
+        attempts: list[dict],
+        frames: list[dict],
+        materials: Iterable[EapolMaterial] = (),
     ) -> None:
         with self.database:
             self.database.execute(
                 "INSERT INTO captures VALUES (?, ?)", (capture_id, _json(summary))
+            )
+            self.database.executemany(
+                "INSERT INTO materials VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    (
+                        capture_id,
+                        item.frame_number,
+                        item.status,
+                        item.eapol,
+                        item.transmitter,
+                        item.receiver,
+                    )
+                    for item in materials
+                ),
             )
             self.database.executemany(
                 "INSERT INTO attempts VALUES (?, ?, ?, ?)",
@@ -207,6 +245,46 @@ class SessionIndex:
     def delete_report(self, report_id: str) -> None:
         with self.database:
             self.database.execute("DELETE FROM reports WHERE id = ?", (report_id,))
+
+    def materials(self, capture_id: str, numbers: Iterable[int]) -> dict[int, EapolMaterial]:
+        """Private raw material for verification. Rows are removed with their capture."""
+        result = {}
+        for number in dict.fromkeys(numbers):
+            row = self.database.execute(
+                "SELECT status, eapol, transmitter, receiver FROM materials "
+                "WHERE capture_id = ? AND number = ?",
+                (capture_id, number),
+            ).fetchone()
+            if row is not None:
+                result[number] = EapolMaterial(number, row[0], row[1], row[2], row[3])
+        return result
+
+    def save_verification(self, result: dict) -> None:
+        with self.database:
+            self.database.execute(
+                "INSERT INTO verifications VALUES (?, ?, ?, ?, ?)",
+                (
+                    result["verification_id"],
+                    result["capture_id"],
+                    result["attempt_id"],
+                    result["context_version"],
+                    _json(result),
+                ),
+            )
+
+    def verification(self, verification_id: str) -> dict | None:
+        return self._get_json("SELECT result FROM verifications WHERE id = ?", (verification_id,))
+
+    def verifications(self, capture_id: str) -> list[dict]:
+        rows = self.database.execute(
+            "SELECT result FROM verifications WHERE capture_id = ? ORDER BY rowid",
+            (capture_id,),
+        )
+        return [json.loads(row[0]) for row in rows]
+
+    def delete_verification(self, verification_id: str) -> None:
+        with self.database:
+            self.database.execute("DELETE FROM verifications WHERE id = ?", (verification_id,))
 
     def delete_capture(self, capture_id: str) -> None:
         with self.database:

@@ -68,18 +68,36 @@ class ReportResult(BaseModel):
     report_id: str
 
 
+class VerificationRef(BaseModel):
+    verification_id: str
+
+
+class VerificationProgress(BaseModel):
+    candidate_count: int
+    tested_count: int
+
+
 class JobResponse(BaseModel):
     job_id: str
-    kind: Literal["parse", "report"]
+    kind: Literal["parse", "verify", "report"]
     state: Literal[
-        "queued", "parsing", "analysing", "exporting", "ready", "partial", "failed", "cancelled"
+        "queued",
+        "parsing",
+        "analysing",
+        "verifying",
+        "exporting",
+        "ready",
+        "partial",
+        "failed",
+        "cancelled",
     ]
     progress: Scope
     cancel_requested: bool
-    result_ref: CaptureResult | ReportResult | None
+    result_ref: CaptureResult | VerificationRef | ReportResult | None
     processed_scope: Scope
     stop_reason: str | None
     error: ApiError | None
+    verification_progress: VerificationProgress | None = None
 
 
 class InterfaceResponse(BaseModel):
@@ -128,3 +146,24 @@ class ReportRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     format: Literal["markdown", "json"]
     attempt_id: str | None = Field(default=None, max_length=120)
+
+
+class CandidateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    candidate_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,32}$")
+    passphrase: str = Field(
+        description=(
+            "8-63 printable ASCII characters. The service rejects other input with a reason code "
+            "and never echoes, logs or stores the text."
+        )
+    )
+
+
+class VerificationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    context_version: int = Field(ge=1)
+    candidates: list[CandidateInput] = Field(min_length=1, max_length=100)
+
+
+class VerificationReceipt(BaseModel):
+    job_id: str

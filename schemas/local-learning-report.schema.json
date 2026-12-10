@@ -48,6 +48,9 @@
           "default": "unknown",
           "title": "Connection Outcome",
           "type": "string"
+        },
+        "verification": {
+          "$ref": "#/$defs/PublicVerification"
         }
       },
       "required": [
@@ -58,7 +61,8 @@
         "context_version",
         "events",
         "findings",
-        "followup_observations"
+        "followup_observations",
+        "verification"
       ],
       "title": "PublicAttempt",
       "type": "object"
@@ -178,6 +182,112 @@
       "title": "PublicFollowup",
       "type": "object"
     },
+    "PublicMatchedFrame": {
+      "properties": {
+        "frame_number": {
+          "title": "Frame Number",
+          "type": "integer"
+        },
+        "side": {
+          "enum": [
+            "client",
+            "ap"
+          ],
+          "title": "Side",
+          "type": "string"
+        }
+      },
+      "required": [
+        "frame_number",
+        "side"
+      ],
+      "title": "PublicMatchedFrame",
+      "type": "object"
+    },
+    "PublicVerification": {
+      "description": "Whether candidate verification ran for the current context, without any candidate.",
+      "properties": {
+        "readiness": {
+          "enum": [
+            "ready",
+            "missing_material",
+            "ambiguous",
+            "unsupported"
+          ],
+          "title": "Readiness",
+          "type": "string"
+        },
+        "performed": {
+          "default": false,
+          "title": "Performed",
+          "type": "boolean"
+        },
+        "outcome": {
+          "default": "not_performed",
+          "enum": [
+            "not_performed",
+            "matched",
+            "mixed",
+            "not_matched",
+            "not_verifiable",
+            "not_tested"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "tested_candidates": {
+          "default": 0,
+          "title": "Tested Candidates",
+          "type": "integer"
+        },
+        "untested_candidates": {
+          "default": 0,
+          "title": "Untested Candidates",
+          "type": "integer"
+        },
+        "matched_sides": {
+          "default": [],
+          "items": {
+            "enum": [
+              "client",
+              "ap"
+            ],
+            "type": "string"
+          },
+          "title": "Matched Sides",
+          "type": "array"
+        },
+        "matched_frames": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PublicMatchedFrame"
+          },
+          "title": "Matched Frames",
+          "type": "array"
+        },
+        "missing_material": {
+          "default": [],
+          "items": {
+            "enum": [
+              "ssid",
+              "anonce",
+              "snonce",
+              "eapol",
+              "profile",
+              "association"
+            ],
+            "type": "string"
+          },
+          "title": "Missing Material",
+          "type": "array"
+        }
+      },
+      "required": [
+        "readiness"
+      ],
+      "title": "PublicVerification",
+      "type": "object"
+    },
     "ReportScope": {
       "properties": {
         "processed_frames": {
@@ -290,8 +400,11 @@
       "type": "array"
     },
     "candidate_verification": {
-      "const": "not_performed",
       "default": "not_performed",
+      "enum": [
+        "not_performed",
+        "performed"
+      ],
       "title": "Candidate Verification",
       "type": "string"
     },

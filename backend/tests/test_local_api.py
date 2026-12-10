@@ -343,3 +343,65 @@ def test_late_ssid_metadata_and_user_context_replacement(client, tmp_path):
     assert peer["ssid_source_frame_number"] is None
     assert peer["ssid_source_after_exchange"] is False
     assert peer["ssid_ambiguous"] is False
+
+
+def _references(node):
+    if isinstance(node, dict):
+        if isinstance(node.get("$ref"), str):
+            yield node["$ref"]
+        for value in node.values():
+            yield from _references(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from _references(item)
+
+
+def test_openapi_references_resolve_inside_the_document():
+    """Generated clients resolve every request and response schema from the committed contract."""
+    spec = create_app().openapi()
+    references = set(_references(spec))
+    assert references
+    for reference in references:
+        assert reference.startswith("#/"), reference
+        target = spec
+        for part in reference[2:].split("/"):
+            assert isinstance(target, dict) and part in target, reference
+            target = target[part]
+    body = spec["paths"]["/api/v1/attempts/{attempt_id}/verification-jobs"]["post"]["requestBody"]
+    candidate = body["content"]["application/json"]["schema"]["properties"]["candidates"]["items"]
+    assert set(candidate["properties"]) == {"candidate_id", "passphrase"}
+
+
+def test_markdown_separates_attempt_notes_from_the_event_table():
+    """GitHub Markdown would otherwise read a list line right after a table as one more row."""
+    summary = {
+        "processed_scope": {"processed_frames": 3, "related_frames": 2},
+        "job_state": "ready",
+        "stop_reason": None,
+        "findings": [],
+        "limitations": [],
+    }
+    event = {
+        "role": "M1",
+        "direction": "ap_to_sta",
+        "frame_number": 1,
+        "replay_counter": "1",
+        "relative_ms": 0.0,
+    }
+    attempt = {
+        "attempt_id": "attempt",
+        "peer_context": {"ap": "ap", "sta": "sta", "stream_key": "stream"},
+        "events": [event],
+        "observation_status": "partial",
+        "context_version": 1,
+        "findings": [],
+        "followup_observations": [{"kind": "protected_data_seen", "frame_number": 3}],
+        "verification_readiness": "missing_material",
+        "verification_detail": {"missing": ["snonce"]},
+    }
+    lines = render_report(make_report(summary, [attempt]), "markdown").decode().splitlines()
+    notes = [index for index, line in enumerate(lines) if line.startswith("- ")]
+    assert notes
+    assert all(not lines[index - 1].startswith("|") for index in notes)
+    assert "- 后续观察到受保护的数据帧（第 3 帧）。" in lines
+    assert "- 候选验证：缺少验证材料。" in lines

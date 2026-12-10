@@ -32,6 +32,7 @@ from .models import (
     Role,
     SsidSource,
 )
+from .readiness import assess
 
 BEACONS = {0x05, 0x08}
 ASSOCIATION_REQUESTS = {0x00, 0x02}
@@ -95,26 +96,39 @@ def attempt_output(
                 evidence_frame_refs=refs(capture_id, [source_number]),
             )
         )
+    attempt_id = str(
+        uuid5(NAMESPACE_URL, f"airhandshake:{capture_id}:{attempt.first.frame_number}")
+    )
+    peer = PeerContext(
+        stream_key=attempt.first.stream_key,
+        ap=attempt.ap,
+        sta=attempt.sta,
+        ssid_display=label,
+        ssid_hex=ssid.hex() if ssid is not None else None,
+        ssid_source=source,
+        profile=profile,
+        ssid_source_frame_number=source_number,
+        ssid_source_after_exchange=source_late,
+        ssid_ambiguous=ssid_ambiguous,
+    )
+    # Structured frames carry no raw EAPOL records. The job layer reassesses with them.
+    readiness = assess(
+        attempt_id=attempt_id,
+        context_version=1,
+        observation_status=status,
+        peer=peer,
+        events=attempt.events,
+        materials={},
+    )
     return HandshakeAttempt(
-        attempt_id=str(
-            uuid5(NAMESPACE_URL, f"airhandshake:{capture_id}:{attempt.first.frame_number}")
-        ),
-        peer_context=PeerContext(
-            stream_key=attempt.first.stream_key,
-            ap=attempt.ap,
-            sta=attempt.sta,
-            ssid_display=label,
-            ssid_hex=ssid.hex() if ssid is not None else None,
-            ssid_source=source,
-            profile=profile,
-            ssid_source_frame_number=source_number,
-            ssid_source_after_exchange=source_late,
-            ssid_ambiguous=ssid_ambiguous,
-        ),
+        attempt_id=attempt_id,
+        peer_context=peer,
         events=attempt.events,
         observation_status=status,
         findings=findings,
         followup_observations=list(attempt.followups.values()),
+        verification_readiness=readiness.readiness,
+        verification_detail=readiness.detail,
     )
 
 

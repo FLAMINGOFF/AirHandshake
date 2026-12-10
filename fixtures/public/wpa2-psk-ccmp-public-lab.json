@@ -1,0 +1,122 @@
+{
+  "fixture": "wpa2-psk-ccmp-public-lab.pcapng",
+  "source_type": "synthetic public lab vector",
+  "generator": "fixtures/public/wpa2_psk_vector.py",
+  "generator_version": "1",
+  "license": "MIT, as the rest of the repository. No real network or device is involved.",
+  "independence": "Generated with the cryptography package (PBKDF2HMAC, HMAC-SHA1, AES Key Wrap) and an IEEE 802.11 PRF written in this script. It does not import AirHandshake.",
+  "profile": "wpa2_psk_ccmp_v2",
+  "link_type": 127,
+  "radiotap_fcs": true,
+  "parameters": {
+    "ssid": "AirHandshake Public Lab",
+    "ssid_hex": "41697248616e647368616b65205075626c6963204c6162",
+    "passphrase": "airhandshake-public-lab",
+    "wrong_passphrase": "airhandshake-wrong-guess",
+    "authenticator_address": "02:a1:4e:00:00:01",
+    "supplicant_address": "02:a1:4e:00:00:02",
+    "anonce": "fd306edbbc44f384641ff1ecdb346f561a802e128e5d6bb94239b146ce6d87aa",
+    "snonce": "cf46db7dff273523f438bd3be2d8128fb40003febefd7b02f5c1d955e688fcd4",
+    "gtk": "b8e4c1490df0cf56462cb2467b40f8ed",
+    "replay_counters": {
+      "M1": 1,
+      "M2": 1,
+      "M3": 2,
+      "M4": 2
+    }
+  },
+  "frames": [
+    {
+      "frame_number": 1,
+      "role": "beacon",
+      "length_80211": 96
+    },
+    {
+      "frame_number": 2,
+      "role": "association_request",
+      "length_80211": 85
+    },
+    {
+      "frame_number": 3,
+      "role": "association_response",
+      "length_80211": 40
+    },
+    {
+      "frame_number": 4,
+      "role": "M1",
+      "length_80211": 133
+    },
+    {
+      "frame_number": 5,
+      "role": "M2",
+      "length_80211": 153
+    },
+    {
+      "frame_number": 6,
+      "role": "M3",
+      "length_80211": 189
+    },
+    {
+      "frame_number": 7,
+      "role": "M4",
+      "length_80211": 131
+    }
+  ],
+  "known_answers": {
+    "pmk": "43cd34b87e92de73bde3d74dca8c1460638df4748b64c2148da1d0d5367ead8b",
+    "kck": "f117390fb4a639c06d903243bf0b3996",
+    "kek": "405baca423fe725887d64119f1dedfa4",
+    "tk": "b48ebbb213749a991d7bd9578bd019d6",
+    "mic_offset": 81,
+    "mic_length": 16,
+    "eapol": {
+      "M1": "0203005f02008a00100000000000000001fd306edbbc44f384641ff1ecdb346f561a802e128e5d6bb94239b146ce6d87aa0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "M2": "0103007502010a00000000000000000001cf46db7dff273523f438bd3be2d8128fb40003febefd7b02f5c1d955e688fcd40000000000000000000000000000000000000000000000000000000000000000c8c5b902cb993fc486f019c6209708eb001630140100000fac040100000fac040100000fac020000",
+      "M3": "020300970213ca00100000000000000002fd306edbbc44f384641ff1ecdb346f561a802e128e5d6bb94239b146ce6d87aa00000000000000000000000000000000000000000000000000000000000000006e354acff27c4afd0e31e8d508a9cda4003845f9726c0a85fd179fff116c64359ab068533bfc3eb9503b96723fa2c286cd0734f72cd40f8faa5d1a3ac5a650af789dc052cff2df1ba3a4",
+      "M4": "0103005f02030a0000000000000000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000dca9a826288c145466365b8f0674170e0000"
+    },
+    "mic": {
+      "M2": "c8c5b902cb993fc486f019c6209708eb",
+      "M3": "6e354acff27c4afd0e31e8d508a9cda4",
+      "M4": "dca9a826288c145466365b8f0674170e"
+    },
+    "expected_with_passphrase": {
+      "M2": "matched",
+      "M3": "matched",
+      "M4": "matched"
+    },
+    "expected_with_wrong_passphrase": {
+      "M2": "not_matched",
+      "M3": "not_matched",
+      "M4": "not_matched"
+    }
+  },
+  "third_party_check": {
+    "tool": "TShark",
+    "method": "With 802.11 decryption enabled and a wpa-pwd key for the published passphrase, TShark checks the M2 MIC, derives the same PMK, KCK, KEK and TK, and unwraps the GTK from the M3 Key Data. A wrong passphrase yields none of them.",
+    "command": [
+      "tshark",
+      "-n",
+      "-r",
+      "fixtures/public/wpa2-psk-ccmp-public-lab.pcapng",
+      "-o",
+      "wlan.enable_decryption:TRUE",
+      "-o",
+      "uat:80211_keys:\"wpa-pwd\",\"airhandshake-public-lab:AirHandshake Public Lab\"",
+      "-T",
+      "fields",
+      "-e",
+      "frame.number",
+      "-e",
+      "wlan.analysis.pmk",
+      "-e",
+      "wlan.analysis.kck",
+      "-e",
+      "wlan.analysis.kek",
+      "-e",
+      "wlan.analysis.tk",
+      "-e",
+      "wlan.rsn.ie.gtk_kde.gtk"
+    ]
+  }
+}

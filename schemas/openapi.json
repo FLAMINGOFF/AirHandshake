@@ -42,7 +42,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity",
+            "description": "Unprocessable Content",
             "content": {
               "application/json": {
                 "schema": {
@@ -114,7 +114,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Entity",
+            "description": "Unprocessable Content",
             "content": {
               "application/json": {
                 "schema": {
@@ -190,7 +190,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       },
@@ -252,7 +252,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -316,7 +316,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       },
@@ -371,7 +371,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -459,7 +459,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -523,7 +523,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -587,7 +587,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         },
         "requestBody": {
@@ -618,6 +618,224 @@
                 "type": "object"
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/attempts/{attempt_id}/verification-jobs": {
+      "post": {
+        "summary": "Verification Job",
+        "operationId": "verification_job_api_v1_attempts__attempt_id__verification_jobs_post",
+        "security": [
+          {
+            "LocalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Attempt Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificationReceipt"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "context_version": {
+                    "minimum": 1,
+                    "title": "Context Version",
+                    "type": "integer"
+                  },
+                  "candidates": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "candidate_id": {
+                          "pattern": "^[A-Za-z0-9_-]{1,32}$",
+                          "title": "Candidate Id",
+                          "type": "string"
+                        },
+                        "passphrase": {
+                          "description": "8-63 printable ASCII characters. The service rejects other input with a reason code and never echoes, logs or stores the text.",
+                          "title": "Passphrase",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "candidate_id",
+                        "passphrase"
+                      ],
+                      "title": "CandidateInput",
+                      "type": "object"
+                    },
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "title": "Candidates",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "context_version",
+                  "candidates"
+                ],
+                "title": "VerificationRequest",
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/verifications/{verification_id}": {
+      "get": {
+        "summary": "Verification",
+        "operationId": "verification_api_v1_verifications__verification_id__get",
+        "security": [
+          {
+            "LocalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "verification_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Verification Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificationResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
           }
         }
       }
@@ -692,7 +910,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -756,7 +974,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         },
         "requestBody": {
@@ -862,7 +1080,7 @@
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         }
       }
@@ -929,6 +1147,61 @@
           "limit"
         ],
         "title": "AttemptsPage"
+      },
+      "CandidateResult": {
+        "properties": {
+          "candidate_id": {
+            "type": "string",
+            "title": "Candidate Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "matched",
+              "not_matched",
+              "mixed",
+              "not_verifiable",
+              "not_tested",
+              "cancelled"
+            ],
+            "title": "Status"
+          },
+          "elapsed_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Ms"
+          },
+          "evidence_sides": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "client",
+                "ap"
+              ]
+            },
+            "type": "array",
+            "title": "Evidence Sides"
+          },
+          "per_frame_results": {
+            "items": {
+              "$ref": "#/components/schemas/FrameMicResult"
+            },
+            "type": "array",
+            "title": "Per Frame Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "candidate_id",
+          "status"
+        ],
+        "title": "CandidateResult"
       },
       "CaptureReceipt": {
         "properties": {
@@ -1388,6 +1661,48 @@
         ],
         "title": "FrameLengths"
       },
+      "FrameMicResult": {
+        "properties": {
+          "frame_number": {
+            "type": "integer",
+            "title": "Frame Number"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "M2",
+              "M3",
+              "M4"
+            ],
+            "title": "Role"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "client",
+              "ap"
+            ],
+            "title": "Side"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "matched",
+              "not_matched",
+              "not_verifiable"
+            ],
+            "title": "Result"
+          }
+        },
+        "type": "object",
+        "required": [
+          "frame_number",
+          "role",
+          "side",
+          "result"
+        ],
+        "title": "FrameMicResult"
+      },
       "FrameRef": {
         "properties": {
           "capture_id": {
@@ -1459,9 +1774,16 @@
           },
           "verification_readiness": {
             "type": "string",
-            "const": "educational_only",
-            "title": "Verification Readiness",
-            "default": "educational_only"
+            "enum": [
+              "ready",
+              "missing_material",
+              "ambiguous",
+              "unsupported"
+            ],
+            "title": "Verification Readiness"
+          },
+          "verification_detail": {
+            "$ref": "#/components/schemas/VerificationDetail"
           }
         },
         "type": "object",
@@ -1471,7 +1793,9 @@
           "events",
           "observation_status",
           "findings",
-          "followup_observations"
+          "followup_observations",
+          "verification_readiness",
+          "verification_detail"
         ],
         "title": "HandshakeAttempt"
       },
@@ -1631,6 +1955,7 @@
             "type": "string",
             "enum": [
               "parse",
+              "verify",
               "report"
             ],
             "title": "Kind"
@@ -1641,6 +1966,7 @@
               "queued",
               "parsing",
               "analysing",
+              "verifying",
               "exporting",
               "ready",
               "partial",
@@ -1660,6 +1986,9 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/CaptureResult"
+              },
+              {
+                "$ref": "#/components/schemas/VerificationRef"
               },
               {
                 "$ref": "#/components/schemas/ReportResult"
@@ -1688,6 +2017,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ApiError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verification_progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerificationProgress"
               },
               {
                 "type": "null"
@@ -1980,6 +2319,9 @@
             "const": "unknown",
             "title": "Connection Outcome",
             "default": "unknown"
+          },
+          "verification": {
+            "$ref": "#/components/schemas/PublicVerification"
           }
         },
         "type": "object",
@@ -1991,7 +2333,8 @@
           "context_version",
           "events",
           "findings",
-          "followup_observations"
+          "followup_observations",
+          "verification"
         ],
         "title": "PublicAttempt"
       },
@@ -2179,7 +2522,10 @@
           },
           "candidate_verification": {
             "type": "string",
-            "const": "not_performed",
+            "enum": [
+              "not_performed",
+              "performed"
+            ],
             "title": "Candidate Verification",
             "default": "not_performed"
           },
@@ -2204,6 +2550,112 @@
           "learning_points"
         ],
         "title": "PublicLearningReport"
+      },
+      "PublicMatchedFrame": {
+        "properties": {
+          "frame_number": {
+            "type": "integer",
+            "title": "Frame Number"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "client",
+              "ap"
+            ],
+            "title": "Side"
+          }
+        },
+        "type": "object",
+        "required": [
+          "frame_number",
+          "side"
+        ],
+        "title": "PublicMatchedFrame"
+      },
+      "PublicVerification": {
+        "properties": {
+          "readiness": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "missing_material",
+              "ambiguous",
+              "unsupported"
+            ],
+            "title": "Readiness"
+          },
+          "performed": {
+            "type": "boolean",
+            "title": "Performed",
+            "default": false
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "not_performed",
+              "matched",
+              "mixed",
+              "not_matched",
+              "not_verifiable",
+              "not_tested"
+            ],
+            "title": "Outcome",
+            "default": "not_performed"
+          },
+          "tested_candidates": {
+            "type": "integer",
+            "title": "Tested Candidates",
+            "default": 0
+          },
+          "untested_candidates": {
+            "type": "integer",
+            "title": "Untested Candidates",
+            "default": 0
+          },
+          "matched_sides": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "client",
+                "ap"
+              ]
+            },
+            "type": "array",
+            "title": "Matched Sides",
+            "default": []
+          },
+          "matched_frames": {
+            "items": {
+              "$ref": "#/components/schemas/PublicMatchedFrame"
+            },
+            "type": "array",
+            "title": "Matched Frames",
+            "default": []
+          },
+          "missing_material": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "ssid",
+                "anonce",
+                "snonce",
+                "eapol",
+                "profile",
+                "association"
+              ]
+            },
+            "type": "array",
+            "title": "Missing Material",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "readiness"
+        ],
+        "title": "PublicVerification",
+        "description": "Whether candidate verification ran for the current context, without any candidate."
       },
       "ReportReceipt": {
         "properties": {
@@ -2362,6 +2814,38 @@
         ],
         "title": "Scope"
       },
+      "SelectedFrame": {
+        "properties": {
+          "frame_number": {
+            "type": "integer",
+            "title": "Frame Number"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "M2",
+              "M3",
+              "M4"
+            ],
+            "title": "Role"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "client",
+              "ap"
+            ],
+            "title": "Side"
+          }
+        },
+        "type": "object",
+        "required": [
+          "frame_number",
+          "role",
+          "side"
+        ],
+        "title": "SelectedFrame"
+      },
       "SystemResponse": {
         "properties": {
           "version": {
@@ -2382,6 +2866,287 @@
           "limits"
         ],
         "title": "SystemResponse"
+      },
+      "VerificationDetail": {
+        "properties": {
+          "profile_id": {
+            "type": "string",
+            "const": "wpa2_psk_ccmp_v2",
+            "title": "Profile Id",
+            "default": "wpa2_psk_ccmp_v2"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reason Codes"
+          },
+          "missing": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "ssid",
+                "anonce",
+                "snonce",
+                "eapol",
+                "profile",
+                "association"
+              ]
+            },
+            "type": "array",
+            "title": "Missing"
+          },
+          "ambiguous": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "ssid",
+                "anonce",
+                "snonce",
+                "eapol",
+                "profile",
+                "association"
+              ]
+            },
+            "type": "array",
+            "title": "Ambiguous"
+          },
+          "frames": {
+            "items": {
+              "$ref": "#/components/schemas/VerificationFrame"
+            },
+            "type": "array",
+            "title": "Frames"
+          }
+        },
+        "type": "object",
+        "title": "VerificationDetail"
+      },
+      "VerificationFrame": {
+        "properties": {
+          "frame_number": {
+            "type": "integer",
+            "title": "Frame Number"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "M1",
+              "M2",
+              "M3",
+              "M4"
+            ],
+            "title": "Role"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "client",
+              "ap"
+            ],
+            "title": "Side"
+          },
+          "material": {
+            "type": "string",
+            "enum": [
+              "usable",
+              "integrity_limited",
+              "unmapped",
+              "unsupported_encapsulation",
+              "protected",
+              "truncated",
+              "length_conflict",
+              "field_conflict"
+            ],
+            "title": "Material"
+          },
+          "uses": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "anonce",
+                "snonce",
+                "mic"
+              ]
+            },
+            "type": "array",
+            "title": "Uses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "frame_number",
+          "role",
+          "side",
+          "material"
+        ],
+        "title": "VerificationFrame",
+        "description": "How one observed key message can take part in candidate verification."
+      },
+      "VerificationProgress": {
+        "properties": {
+          "candidate_count": {
+            "type": "integer",
+            "title": "Candidate Count"
+          },
+          "tested_count": {
+            "type": "integer",
+            "title": "Tested Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "candidate_count",
+          "tested_count"
+        ],
+        "title": "VerificationProgress"
+      },
+      "VerificationReceipt": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id"
+        ],
+        "title": "VerificationReceipt"
+      },
+      "VerificationRef": {
+        "properties": {
+          "verification_id": {
+            "type": "string",
+            "title": "Verification Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "verification_id"
+        ],
+        "title": "VerificationRef"
+      },
+      "VerificationResult": {
+        "properties": {
+          "verification_id": {
+            "type": "string",
+            "title": "Verification Id"
+          },
+          "capture_id": {
+            "type": "string",
+            "title": "Capture Id"
+          },
+          "attempt_id": {
+            "type": "string",
+            "title": "Attempt Id"
+          },
+          "profile_id": {
+            "type": "string",
+            "const": "wpa2_psk_ccmp_v2",
+            "title": "Profile Id",
+            "default": "wpa2_psk_ccmp_v2"
+          },
+          "context_version": {
+            "type": "integer",
+            "title": "Context Version"
+          },
+          "context_current": {
+            "type": "boolean",
+            "title": "Context Current",
+            "default": true
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "partial",
+              "cancelled"
+            ],
+            "title": "State"
+          },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Reason"
+          },
+          "selected_frames": {
+            "items": {
+              "$ref": "#/components/schemas/SelectedFrame"
+            },
+            "type": "array",
+            "title": "Selected Frames"
+          },
+          "candidate_count": {
+            "type": "integer",
+            "title": "Candidate Count"
+          },
+          "tested_count": {
+            "type": "integer",
+            "title": "Tested Count"
+          },
+          "untested_candidate_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Untested Candidate Ids"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateResult"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Limitations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "verification_id",
+          "capture_id",
+          "attempt_id",
+          "context_version",
+          "state",
+          "selected_frames",
+          "candidate_count",
+          "tested_count",
+          "untested_candidate_ids",
+          "candidates"
+        ],
+        "title": "VerificationResult",
+        "description": "Per-candidate MIC comparisons. Candidate text and derived keys are never included."
       }
     },
     "securitySchemes": {

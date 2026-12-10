@@ -19,7 +19,7 @@ from starlette.requests import ClientDisconnect
 
 from airhandshake import __version__
 from airhandshake.console import print_status
-from airhandshake.core.models import FrameEvidence, HandshakeAttempt
+from airhandshake.core.models import FrameEvidence, HandshakeAttempt, VerificationResult
 from airhandshake.jobs import JobManager, ServiceError
 from airhandshake.reports import PublicLearningReport
 
@@ -33,11 +33,15 @@ from .models import (
     ReportReceipt,
     ReportRequest,
     SystemResponse,
+    VerificationReceipt,
+    VerificationRequest,
 )
 from .upload import receive_capture
 
 API_PREFIX = "/api/v1"
 MAX_JSON_BODY = 4096
+# One hundred candidates of at most 63 characters fit well below this bound, even when escaped.
+MAX_VERIFICATION_BODY = 32 * 1024
 Model = TypeVar("Model", bound=BaseModel)
 
 
@@ -49,7 +53,7 @@ def _error_response(error: ServiceError) -> JSONResponse:
     return JSONResponse(error.payload, status_code=error.status)
 
 
-async def _json_body(request: Request, model: type[Model]) -> Model:
+async def _json_body(request: Request, model: type[Model], limit: int = MAX_JSON_BODY) -> Model:
     if (
         request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
         != "application/json"
@@ -58,7 +62,7 @@ async def _json_body(request: Request, model: type[Model]) -> Model:
     body = bytearray()
     try:
         async for chunk in request.stream():
-            if len(body) + len(chunk) > MAX_JSON_BODY:
+            if len(body) + len(chunk) > limit:
                 raise ServiceError(413, "REQUEST_SIZE_LIMIT", "JSON 请求超出大小上限。")
             body.extend(chunk)
         return model.model_validate_json(body)
@@ -66,11 +70,25 @@ async def _json_body(request: Request, model: type[Model]) -> Model:
         raise _invalid_input() from error
 
 
+def _inline(node, definitions: dict):
+    """Replace local $defs references, which would otherwise point at the OpenAPI root."""
+    if isinstance(node, dict):
+        reference = node.get("$ref")
+        if isinstance(reference, str) and reference.startswith("#/$defs/"):
+            return _inline(definitions[reference.removeprefix("#/$defs/")], definitions)
+        return {key: _inline(value, definitions) for key, value in node.items()}
+    if isinstance(node, list):
+        return [_inline(item, definitions) for item in node]
+    return node
+
+
 def _json_schema(model: type[BaseModel]) -> dict:
+    schema = model.model_json_schema()
+    definitions = schema.pop("$defs", {})
     return {
         "requestBody": {
             "required": True,
-            "content": {"application/json": {"schema": model.model_json_schema()}},
+            "content": {"application/json": {"schema": _inline(schema, definitions)}},
         }
     }
 
@@ -238,6 +256,30 @@ def create_app(
         return await run_in_threadpool(
             manager(request).update_context, attempt_id, data.base_context_version, data.ssid_hex
         )
+
+    @app.post(
+        f"{API_PREFIX}/attempts/{{attempt_id}}/verification-jobs",
+        status_code=202,
+        response_model=VerificationReceipt,
+        openapi_extra=_json_schema(VerificationRequest),
+        responses={409: {"model": ApiError}, 413: {"model": ApiError}, 429: {"model": ApiError}},
+    )
+    async def verification_job(request: Request, attempt_id: str):
+        data = await _json_body(request, VerificationRequest, MAX_VERIFICATION_BODY)
+        candidates = [(item.candidate_id, item.passphrase) for item in data.candidates]
+        version = data.context_version
+        del data
+        return await run_in_threadpool(
+            manager(request).start_verification, attempt_id, version, candidates
+        )
+
+    @app.get(
+        f"{API_PREFIX}/verifications/{{verification_id}}",
+        response_model=VerificationResult,
+        responses={404: {"model": ApiError}},
+    )
+    def verification(request: Request, verification_id: str):
+        return manager(request).verification(verification_id)
 
     @app.get(
         f"{API_PREFIX}/captures/{{capture_id}}/frames/{{frame_number}}",

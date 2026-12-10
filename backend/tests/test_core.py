@@ -78,7 +78,9 @@ def test_complete_is_capture_observation_and_preserves_uint64_and_ssid_bytes():
     (attempt,) = analysis.attempts
     assert attempt.observation_status == "complete"
     assert attempt.connection_outcome == "unknown"
-    assert attempt.verification_readiness == "educational_only"
+    # A3 replaces the former educational_only value. Structured frames carry no raw EAPOL.
+    assert attempt.verification_readiness == "missing_material"
+    assert attempt.verification_detail.missing == ["anonce", "snonce", "eapol"]
     assert attempt.peer_context.profile.state == "supported"
     assert attempt.peer_context.profile.evidence_frame_numbers == [1, 2]
     assert attempt.peer_context.ssid_hex == b" lab\xff ".hex()

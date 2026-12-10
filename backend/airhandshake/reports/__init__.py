@@ -25,7 +25,14 @@ _PUBLIC_FINDINGS = {
     "PARSER_DATA_LIMITED": "输入或解析限制缩小了可分析的范围。",
     "WIRELESS_CONTEXT_UNSUPPORTED": "该捕获流缺少可以重建无线尝试的链路上下文。",
     "CAPTURE_CLOCK_LIMITED": "观察到捕获时钟限制，帧按原始记录顺序呈现。",
+    "VERIFY_MATERIAL_MISSING": "候选验证缺少必要材料。",
+    "VERIFY_MATERIAL_AMBIGUOUS": "候选验证所需材料存在歧义，验证保持禁用。",
+    "VERIFY_PROFILE_UNSUPPORTED": "该尝试的安全配置不适用当前候选验证方法。",
 }
+_READINESS = {"ready", "missing_material", "ambiguous", "unsupported"}
+_MATERIAL_ITEMS = ("ssid", "anonce", "snonce", "eapol", "profile", "association")
+_SIDES = ("client", "ap")
+_ALL_MISSED = "本次测试的候选均未匹配所选报文。该结果不评价其他候选，也不证明口令安全。"
 _STOP_REASONS = {
     "TIME_LIMIT": "解析达到时间上限。",
     "FRAME_LIMIT": "解析达到扫描帧数上限。",
@@ -76,11 +83,34 @@ class PublicAttempt(BaseModel):
     findings: list[PublicFinding]
     followup_observations: list["PublicFollowup"]
     connection_outcome: Literal["unknown"] = "unknown"
+    verification: "PublicVerification"
 
 
 class PublicFollowup(BaseModel):
     kind: Literal["protected_data_seen", "disconnect_frame_seen"]
     frame_number: int
+
+
+class PublicMatchedFrame(BaseModel):
+    frame_number: int
+    side: Literal["client", "ap"]
+
+
+class PublicVerification(BaseModel):
+    """Whether candidate verification ran for the current context, without any candidate."""
+
+    readiness: Literal["ready", "missing_material", "ambiguous", "unsupported"]
+    performed: bool = False
+    outcome: Literal[
+        "not_performed", "matched", "mixed", "not_matched", "not_verifiable", "not_tested"
+    ] = "not_performed"
+    tested_candidates: int = 0
+    untested_candidates: int = 0
+    matched_sides: list[Literal["client", "ap"]] = []
+    matched_frames: list[PublicMatchedFrame] = []
+    missing_material: list[
+        Literal["ssid", "anonce", "snonce", "eapol", "profile", "association"]
+    ] = []
 
 
 class PublicLearningReport(BaseModel):
@@ -95,7 +125,7 @@ class PublicLearningReport(BaseModel):
     attempts: list[PublicAttempt]
     findings: list[PublicFinding]
     learning_points: list[str]
-    candidate_verification: Literal["not_performed"] = "not_performed"
+    candidate_verification: Literal["not_performed", "performed"] = "not_performed"
     matching_lesson: str | None = None
 
 
@@ -149,7 +179,53 @@ def _event(row: dict) -> PublicEvent:
     )
 
 
-def make_report(summary: dict, attempts: list[dict]) -> PublicLearningReport:
+def _verification(attempt: dict, results: list[dict]) -> PublicVerification:
+    """Aggregate only results bound to the attempt's current context version."""
+    readiness = attempt.get("verification_readiness")
+    detail = attempt.get("verification_detail") or {}
+    missing = [item for item in _MATERIAL_ITEMS if item in detail.get("missing", [])]
+    current = [
+        result
+        for result in results
+        if result.get("attempt_id") == attempt.get("attempt_id")
+        and result.get("context_version") == attempt.get("context_version")
+    ]
+    statuses = [
+        candidate.get("status") for result in current for candidate in result.get("candidates", [])
+    ]
+    tested = [status for status in statuses if status not in {"not_tested", "cancelled"}]
+    outcome = "not_performed"
+    if statuses:
+        for candidate_outcome in ("mixed", "matched", "not_verifiable", "not_matched"):
+            if candidate_outcome in tested:
+                outcome = candidate_outcome
+                break
+        else:
+            outcome = "not_tested"
+    frames: dict[int, str] = {}
+    for result in current:
+        for candidate in result.get("candidates", []):
+            for frame in candidate.get("per_frame_results", []):
+                if frame.get("result") == "matched" and frame.get("side") in _SIDES:
+                    frames[frame["frame_number"]] = frame["side"]
+    return PublicVerification(
+        readiness=readiness if readiness in _READINESS else "missing_material",
+        performed=bool(tested),
+        outcome=outcome,
+        tested_candidates=len(tested),
+        untested_candidates=len(statuses) - len(tested),
+        matched_sides=[side for side in _SIDES if side in frames.values()],
+        matched_frames=[
+            PublicMatchedFrame(frame_number=number, side=side)
+            for number, side in sorted(frames.items())
+        ],
+        missing_material=missing,
+    )
+
+
+def make_report(
+    summary: dict, attempts: list[dict], verifications: list[dict] | None = None
+) -> PublicLearningReport:
     ap_aliases, sta_aliases, stream_aliases = {}, {}, {}
     public_attempts = []
     for attempt in attempts:
@@ -169,6 +245,7 @@ def make_report(summary: dict, attempts: list[dict]) -> PublicLearningReport:
                     for row in attempt.get("followup_observations", [])
                     if row["kind"] in _FOLLOWUP
                 ],
+                verification=_verification(attempt, verifications or []),
             )
         )
     scope = summary["processed_scope"]
@@ -187,6 +264,9 @@ def make_report(summary: dict, attempts: list[dict]) -> PublicLearningReport:
         attempts=public_attempts,
         findings=_findings(summary.get("findings", [])),
         learning_points=_LEARNING_POINTS,
+        candidate_verification="performed"
+        if any(item.verification.performed for item in public_attempts)
+        else "not_performed",
     )
 
 
@@ -201,6 +281,37 @@ def _finding_lines(findings: list[PublicFinding]) -> list[str]:
             + (f" 未观察到 {missing}。" if missing else "")
         )
     return rows
+
+
+def _verification_lines(verification: PublicVerification) -> list[str]:
+    readiness = {
+        "ready": "具备验证条件",
+        "missing_material": "缺少验证材料",
+        "ambiguous": "材料或关联有歧义，验证保持禁用",
+        "unsupported": "安全配置不适用当前方法",
+    }
+    lines = [f"- 候选验证：{readiness[verification.readiness]}。"]
+    if not verification.performed:
+        return lines
+    count = f"- 已对 {verification.tested_candidates} 个候选执行 MIC 比对"
+    if verification.untested_candidates:
+        count += f"，另有 {verification.untested_candidates} 个未测试，不计为不匹配"
+    lines.append(count + "。")
+    if verification.outcome == "mixed":
+        lines.append("- 存在只与部分所选报文匹配的候选，逐帧证据冲突，需复核关联与完整性。")
+    elif verification.outcome == "not_matched":
+        lines.append(f"- {_ALL_MISSED}")
+    elif verification.outcome == "not_verifiable":
+        lines.append("- 部分所选报文材料不足，相关候选无法判定。")
+    side_text = {"client": "客户端", "ap": " AP "}
+    for side in verification.matched_sides:
+        frames = "、".join(
+            str(frame.frame_number) for frame in verification.matched_frames if frame.side == side
+        )
+        lines.append(f"- 有候选与{side_text[side]}发出的第 {frames} 帧 MIC 匹配。")
+    if verification.matched_sides == ["client"]:
+        lines.append("- 仅有客户端侧匹配，不能确认 AP 侧配置的口令。")
+    return lines
 
 
 def render_report(report: PublicLearningReport, format_: str) -> bytes:
@@ -252,17 +363,20 @@ def render_report(report: PublicLearningReport, format_: str) -> bytes:
                 f"| {event.frame_number} | {event.role} | {directions[event.direction]} | {relative} | "
                 f"{event.replay_counter or '—'} | {retries.get(event.retry, '—')} |"
             )
-        if attempt.findings:
-            lines.extend(["", *_finding_lines(attempt.findings)])
+        # A blank line ends the table; a list line directly after it would read as another row.
+        lines.extend(["", *_finding_lines(attempt.findings)])
         for observation in attempt.followup_observations:
             label = "受保护的数据帧" if observation.kind == "protected_data_seen" else "断连帧"
             lines.append(f"- 后续观察到{label}（第 {observation.frame_number} 帧）。")
+        lines.extend(_verification_lines(attempt.verification))
     lines.extend(
         [
             "",
             "## 学习要点",
             "",
-            "本报告未执行候选口令验证。",
+            "本报告记录了候选验证的状态、证据侧与帧号，不包含候选口令或派生密钥。"
+            if report.candidate_verification == "performed"
+            else "本报告未执行候选口令验证。",
             "",
             *(f"- {point}" for point in report.learning_points),
             "",

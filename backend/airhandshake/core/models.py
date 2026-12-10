@@ -13,6 +13,27 @@ ObservationStatus = Literal["complete", "partial", "ambiguous", "unsupported"]
 RetryKind = Literal["mac_retry", "handshake_retry", "possible_duplicate"]
 SsidSource = Literal["broadcast", "association_request", "user_supplied"]
 FollowupKind = Literal["protected_data_seen", "disconnect_frame_seen"]
+VerificationReadiness = Literal["ready", "missing_material", "ambiguous", "unsupported"]
+MaterialItem = Literal["ssid", "anonce", "snonce", "eapol", "profile", "association"]
+MaterialStatus = Literal[
+    "usable",
+    "integrity_limited",
+    "unmapped",
+    "unsupported_encapsulation",
+    "protected",
+    "truncated",
+    "length_conflict",
+    "field_conflict",
+]
+MaterialUse = Literal["anonce", "snonce", "mic"]
+EvidenceSide = Literal["client", "ap"]
+MessageRole = Literal["M1", "M2", "M3", "M4"]
+MicRole = Literal["M2", "M3", "M4"]
+CandidateStatus = Literal[
+    "matched", "not_matched", "mixed", "not_verifiable", "not_tested", "cancelled"
+]
+FrameMicOutcome = Literal["matched", "not_matched", "not_verifiable"]
+PROFILE_ID = "wpa2_psk_ccmp_v2"
 RULE_VERSION = "1"
 
 
@@ -73,6 +94,17 @@ class Frame:
 
 
 NormalizedFrame = Frame
+
+
+@dataclass(frozen=True, slots=True)
+class EapolMaterial:
+    """Private raw EAPOL-Key bytes read from the capture record. Never part of a public model."""
+
+    frame_number: int
+    status: MaterialStatus
+    eapol: bytes | None = None
+    transmitter: str | None = None
+    receiver: str | None = None
 
 
 class FrameRef(BaseModel):
@@ -157,6 +189,24 @@ class FollowupObservation(BaseModel):
     frame_number: int
 
 
+class VerificationFrame(BaseModel):
+    """How one observed key message can take part in candidate verification."""
+
+    frame_number: int
+    role: MessageRole
+    side: EvidenceSide
+    material: MaterialStatus
+    uses: list[MaterialUse] = Field(default_factory=list)
+
+
+class VerificationDetail(BaseModel):
+    profile_id: Literal["wpa2_psk_ccmp_v2"] = PROFILE_ID
+    reason_codes: list[str] = Field(default_factory=list)
+    missing: list[MaterialItem] = Field(default_factory=list)
+    ambiguous: list[MaterialItem] = Field(default_factory=list)
+    frames: list[VerificationFrame] = Field(default_factory=list)
+
+
 class HandshakeAttempt(BaseModel):
     attempt_id: str
     peer_context: PeerContext
@@ -166,7 +216,47 @@ class HandshakeAttempt(BaseModel):
     followup_observations: list[FollowupObservation]
     connection_outcome: Literal["unknown"] = "unknown"
     context_version: int = 1
-    verification_readiness: Literal["educational_only"] = "educational_only"
+    verification_readiness: VerificationReadiness
+    verification_detail: VerificationDetail
+
+
+class SelectedFrame(BaseModel):
+    frame_number: int
+    role: MicRole
+    side: EvidenceSide
+
+
+class FrameMicResult(SelectedFrame):
+    result: FrameMicOutcome
+
+
+class CandidateResult(BaseModel):
+    candidate_id: str
+    status: CandidateStatus
+    elapsed_ms: float | None = None
+    evidence_sides: list[EvidenceSide] = Field(default_factory=list)
+    per_frame_results: list[FrameMicResult] = Field(default_factory=list)
+
+
+class VerificationResult(BaseModel):
+    """Per-candidate MIC comparisons. Candidate text and derived keys are never included."""
+
+    verification_id: str
+    capture_id: str
+    attempt_id: str
+    profile_id: Literal["wpa2_psk_ccmp_v2"] = PROFILE_ID
+    context_version: int
+    context_current: bool = True
+    state: Literal["ready", "partial", "cancelled"]
+    stop_reason: str | None = None
+    selected_frames: list[SelectedFrame]
+    candidate_count: int
+    tested_count: int
+    untested_candidate_ids: list[str]
+    candidates: list[CandidateResult]
+    notice: str | None = None
+    findings: list[Finding] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
 
 
 class Analysis(BaseModel):
