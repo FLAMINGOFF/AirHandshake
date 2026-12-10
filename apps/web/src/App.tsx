@@ -7,11 +7,11 @@ import { consumeToken, downloadReport, LocalApiError, LocalApiProvider, localBui
 import { useTheme } from "./theme";
 import { Evidence, Findings, FRAMES_PER_VIEW, JobProgress, Learning, PanelTitle, Sidebar, Timeline } from "./Workbench";
 import { isHandshakeAttempt } from "./timeline";
-import type { Attempt, Capture, FrameEvidence, Job, Page, ReportFormat, SystemInfo } from "./types";
+import type { Attempt, AttemptPage, FrameEvidence, Job, LocalCapture, ReportFormat, SystemInfo } from "./types";
 
 interface CaptureEntry {
-  capture: Capture;
-  attempts: Page<Attempt>;
+  capture: LocalCapture;
+  attempts: AttemptPage;
 }
 
 const explain = (error: unknown) => error instanceof Error ? error.message : "出现意外错误。";

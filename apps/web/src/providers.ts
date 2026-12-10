@@ -1,4 +1,4 @@
-import type { ApiErrorBody, Attempt, Capture, FrameEvidence, Job, Page, ReportFormat, SystemInfo } from "./types";
+import type { ApiErrorBody, Attempt, AttemptPage, CaptureReceipt, ContextRequest, FrameEvidence, Job, LocalCapture, ReportFormat, ReportReceipt, ReportRequest, SystemInfo } from "./types";
 
 export const localBuild = import.meta.env.MODE === "capture";
 const terminalStates = new Set<Job["state"]>(["ready", "partial", "failed", "cancelled"]);
@@ -54,7 +54,7 @@ export class LocalApiProvider {
   importCapture(file: File) {
     const body = new FormData();
     body.append("file", file);
-    return this.json<{ capture_id: string; job_id: string }>("/captures", { method: "POST", body });
+    return this.json<CaptureReceipt>("/captures", { method: "POST", body });
   }
   async waitForJob(id: string, onUpdate?: (job: Job) => void) {
     for (;;) {
@@ -68,10 +68,10 @@ export class LocalApiProvider {
     return this.json<Job>("/jobs/" + encodeURIComponent(id), { method: "DELETE" });
   }
   capture(id: string) {
-    return this.json<Capture>("/captures/" + encodeURIComponent(id));
+    return this.json<LocalCapture>("/captures/" + encodeURIComponent(id));
   }
   attempts(id: string, offset = 0) {
-    return this.json<Page<Attempt>>("/captures/" + encodeURIComponent(id) + "/attempts?offset=" + offset + "&limit=100");
+    return this.json<AttemptPage>("/captures/" + encodeURIComponent(id) + "/attempts?offset=" + offset + "&limit=100");
   }
   attempt(id: string) {
     return this.json<Attempt>("/attempts/" + encodeURIComponent(id));
@@ -80,7 +80,7 @@ export class LocalApiProvider {
     return this.json<FrameEvidence>("/captures/" + encodeURIComponent(captureId) + "/frames/" + frameNumber);
   }
   updateContext(attempt: Attempt, ssidHex: string) {
-    const body = { base_context_version: attempt.context_version, ssid_hex: ssidHex };
+    const body: ContextRequest = { base_context_version: attempt.context_version, ssid_hex: ssidHex };
     return this.json<Attempt>("/attempts/" + encodeURIComponent(attempt.attempt_id) + "/context", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -91,10 +91,10 @@ export class LocalApiProvider {
     await this.request("/captures/" + encodeURIComponent(id), { method: "DELETE" });
   }
   async report(id: string, attemptId: string | null, format: ReportFormat): Promise<Blob> {
-    const { job_id } = await this.json<{ job_id: string }>("/captures/" + encodeURIComponent(id) + "/reports", {
+    const { job_id } = await this.json<ReportReceipt>("/captures/" + encodeURIComponent(id) + "/reports", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ format, attempt_id: attemptId ?? undefined }),
+      body: JSON.stringify({ format, attempt_id: attemptId ?? undefined } satisfies ReportRequest),
     });
     const job = await this.waitForJob(job_id);
     if (!job.result_ref || !("report_id" in job.result_ref)) {

@@ -40,7 +40,12 @@ jobs:
         run: |
           uv run ruff check backend e2e scripts
           uv run pytest
-          uv run python scripts/export_schemas.py "$RUNNER_TEMP/airhandshake-schemas"
+      - name: Check committed API schemas and frontend types
+        run: |
+          uv run python scripts/export_schemas.py schemas
+          git diff --exit-code -- schemas/
+          npm run generate:types --prefix apps/web
+          git diff --exit-code -- apps/web/src/generated/openapi.ts
       - name: Test and build the workbench
         run: |
           npm test --prefix apps/web

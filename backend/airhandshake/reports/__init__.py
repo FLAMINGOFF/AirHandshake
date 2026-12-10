@@ -47,6 +47,7 @@ class ReportScope(BaseModel):
     related_frames: int
     job_state: Literal["ready", "partial"]
     stop_reason: str | None
+    selected_attempts: int = 0
 
 
 class PublicFinding(BaseModel):
@@ -74,6 +75,7 @@ class PublicAttempt(BaseModel):
     events: list[PublicEvent]
     findings: list[PublicFinding]
     followup_observations: list["PublicFollowup"]
+    connection_outcome: Literal["unknown"] = "unknown"
 
 
 class PublicFollowup(BaseModel):
@@ -87,13 +89,14 @@ class PublicLearningReport(BaseModel):
     software_version: str = __version__
     analysis_version: str = "1"
     rule_version: str = "1"
-    provenance: Literal["local_capture"] = "local_capture"
+    provenance: Literal["local_capture", "synthetic_demo"] = "local_capture"
     scope: ReportScope
     limitations: list[str]
     attempts: list[PublicAttempt]
     findings: list[PublicFinding]
     learning_points: list[str]
     candidate_verification: Literal["not_performed"] = "not_performed"
+    matching_lesson: str | None = None
 
 
 def _findings(rows: list[dict]) -> list[PublicFinding]:
@@ -176,6 +179,7 @@ def make_report(summary: dict, attempts: list[dict]) -> PublicLearningReport:
             related_frames=scope["related_frames"],
             job_state=summary["job_state"],
             stop_reason=_STOP_REASONS.get(stop_reason, "解析提前结束。") if stop_reason else None,
+            selected_attempts=len(public_attempts),
         ),
         limitations=["本次捕获或解析存在限制，完整说明可在本机分析中查看。"]
         if summary.get("limitations")

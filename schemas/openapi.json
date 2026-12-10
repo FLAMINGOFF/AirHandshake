@@ -1,0 +1,2394 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AirHandshake Local API",
+    "description": "Use the local launch token as HTTP Bearer authentication. The Host header must match the IPv4 loopback launch address and port. Write requests also require the matching HTTP Origin.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/v1/system": {
+      "get": {
+        "summary": "System",
+        "operationId": "system_api_v1_system_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "LocalToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/captures": {
+      "post": {
+        "summary": "Upload",
+        "operationId": "upload_api_v1_captures_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureReceipt"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "LocalToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs/{job_id}": {
+      "get": {
+        "summary": "Job",
+        "operationId": "job_api_v1_jobs__job_id__get",
+        "security": [
+          {
+            "LocalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Cancel",
+        "operationId": "cancel_api_v1_jobs__job_id__delete",
+        "security": [
+          {
+            "LocalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/captures/{capture_id}": {
+      "get": {
+        "summary": "Capture",
+        "operationId": "capture_api_v1_captures__capture_id__get",
+        "security": [
+          {
+            "LocalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "capture_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Capture Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete",
+        "operationId": "delete_api_v1_captures__capture_id__delete",
+        "security": [
+          {
+            "LocalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "capture_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Capture Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/captures/{capture_id}/attempts": {
+      "get": {
+        "summary": "Attempts",
+        "operationId": "attempts_api_v1_captures__capture_id__attempts_get",
+        "security": [
+          {
+            "LocalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "capture_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Capture Id"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 250000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttemptsPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/attempts/{attempt_id}": {
+      "get": {
+        "summary": "Attempt",
+        "operationId": "attempt_api_v1_attempts__attempt_id__get",
+        "security": [
+          {
+            "LocalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Attempt Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandshakeAttempt"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/attempts/{attempt_id}/context": {
+      "patch": {
+        "summary": "Context",
+        "operationId": "context_api_v1_attempts__attempt_id__context_patch",
+        "security": [
+          {
+            "LocalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Attempt Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandshakeAttempt"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "base_context_version": {
+                    "minimum": 1,
+                    "title": "Base Context Version",
+                    "type": "integer"
+                  },
+                  "ssid_hex": {
+                    "maxLength": 64,
+                    "minLength": 2,
+                    "pattern": "^(?:[a-fA-F0-9]{2})+$",
+                    "title": "Ssid Hex",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "base_context_version",
+                  "ssid_hex"
+                ],
+                "title": "ContextRequest",
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/captures/{capture_id}/frames/{frame_number}": {
+      "get": {
+        "summary": "Frame",
+        "operationId": "frame_api_v1_captures__capture_id__frames__frame_number__get",
+        "security": [
+          {
+            "LocalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "capture_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Capture Id"
+            }
+          },
+          {
+            "name": "frame_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Frame Number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameEvidence"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/captures/{capture_id}/reports": {
+      "post": {
+        "summary": "Create Report",
+        "operationId": "create_report_api_v1_captures__capture_id__reports_post",
+        "security": [
+          {
+            "LocalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "capture_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Capture Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportReceipt"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "format": {
+                    "enum": [
+                      "markdown",
+                      "json"
+                    ],
+                    "title": "Format",
+                    "type": "string"
+                  },
+                  "attempt_id": {
+                    "anyOf": [
+                      {
+                        "maxLength": 120,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Attempt Id"
+                  }
+                },
+                "required": [
+                  "format"
+                ],
+                "title": "ReportRequest",
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/{report_id}/download": {
+      "get": {
+        "summary": "Download",
+        "operationId": "download_api_v1_reports__report_id__download_get",
+        "security": [
+          {
+            "LocalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Report Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicLearningReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApiError": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          },
+          "retryable": {
+            "type": "boolean",
+            "title": "Retryable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "details",
+          "retryable"
+        ],
+        "title": "ApiError"
+      },
+      "AttemptsPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HandshakeAttempt"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "AttemptsPage"
+      },
+      "CaptureReceipt": {
+        "properties": {
+          "capture_id": {
+            "type": "string",
+            "title": "Capture Id"
+          },
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "capture_id",
+          "job_id"
+        ],
+        "title": "CaptureReceipt"
+      },
+      "CaptureResponse": {
+        "properties": {
+          "capture_id": {
+            "type": "string",
+            "title": "Capture Id"
+          },
+          "provenance": {
+            "type": "string",
+            "const": "local_capture",
+            "title": "Provenance"
+          },
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version"
+          },
+          "analysis_version": {
+            "type": "string",
+            "title": "Analysis Version"
+          },
+          "rule_version": {
+            "type": "string",
+            "title": "Rule Version"
+          },
+          "parser_version": {
+            "type": "string",
+            "title": "Parser Version"
+          },
+          "tshark_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tshark Version"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "pcap",
+              "pcapng"
+            ],
+            "title": "Format"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "observation_count": {
+            "type": "integer",
+            "title": "Observation Count"
+          },
+          "job_state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "partial"
+            ],
+            "title": "Job State"
+          },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Reason"
+          },
+          "processed_scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "interfaces": {
+            "items": {
+              "$ref": "#/components/schemas/InterfaceResponse"
+            },
+            "type": "array",
+            "title": "Interfaces"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Limitations"
+          },
+          "window_seconds": {
+            "type": "integer",
+            "title": "Window Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "capture_id",
+          "provenance",
+          "schema_version",
+          "analysis_version",
+          "rule_version",
+          "parser_version",
+          "tshark_version",
+          "filename",
+          "format",
+          "size",
+          "observation_count",
+          "job_state",
+          "stop_reason",
+          "processed_scope",
+          "interfaces",
+          "findings",
+          "limitations",
+          "window_seconds"
+        ],
+        "title": "CaptureResponse"
+      },
+      "CaptureResult": {
+        "properties": {
+          "capture_id": {
+            "type": "string",
+            "title": "Capture Id"
+          },
+          "analysis_version": {
+            "type": "string",
+            "title": "Analysis Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "capture_id",
+          "analysis_version"
+        ],
+        "title": "CaptureResult"
+      },
+      "Finding": {
+        "properties": {
+          "rule_id": {
+            "type": "string",
+            "title": "Rule Id"
+          },
+          "rule_version": {
+            "type": "string",
+            "title": "Rule Version",
+            "default": "1"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning"
+            ],
+            "title": "Severity",
+            "default": "info"
+          },
+          "evidence_level": {
+            "type": "string",
+            "enum": [
+              "observed",
+              "inferred",
+              "unknown"
+            ],
+            "title": "Evidence Level",
+            "default": "observed"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "observed_facts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Observed Facts"
+          },
+          "evidence_frame_refs": {
+            "items": {
+              "$ref": "#/components/schemas/FrameRef"
+            },
+            "type": "array",
+            "title": "Evidence Frame Refs"
+          },
+          "field_assertions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Field Assertions"
+          },
+          "possible_explanations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Possible Explanations"
+          },
+          "missing_evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Evidence"
+          },
+          "suggested_lab_check": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Lab Check"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rule_id",
+          "summary"
+        ],
+        "title": "Finding"
+      },
+      "FollowupObservation": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "protected_data_seen",
+              "disconnect_frame_seen"
+            ],
+            "title": "Kind"
+          },
+          "frame_number": {
+            "type": "integer",
+            "title": "Frame Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "frame_number"
+        ],
+        "title": "FollowupObservation"
+      },
+      "FrameAddresses": {
+        "properties": {
+          "bssid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bssid"
+          },
+          "ta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ta"
+          },
+          "ra": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ra"
+          },
+          "sa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sa"
+          },
+          "da": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Da"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bssid",
+          "ta",
+          "ra",
+          "sa",
+          "da"
+        ],
+        "title": "FrameAddresses"
+      },
+      "FrameEvidence": {
+        "properties": {
+          "capture_id": {
+            "type": "string",
+            "title": "Capture Id"
+          },
+          "frame_number": {
+            "type": "integer",
+            "title": "Frame Number"
+          },
+          "stream_key": {
+            "type": "string",
+            "title": "Stream Key"
+          },
+          "timestamp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timestamp"
+          },
+          "lengths": {
+            "$ref": "#/components/schemas/FrameLengths"
+          },
+          "addresses": {
+            "$ref": "#/components/schemas/FrameAddresses"
+          },
+          "fields": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Fields"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "capture_id",
+          "frame_number",
+          "stream_key",
+          "timestamp",
+          "lengths",
+          "addresses",
+          "fields",
+          "warnings"
+        ],
+        "title": "FrameEvidence"
+      },
+      "FrameLengths": {
+        "properties": {
+          "original": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original"
+          },
+          "captured": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Captured"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "original",
+          "captured",
+          "truncated"
+        ],
+        "title": "FrameLengths"
+      },
+      "FrameRef": {
+        "properties": {
+          "capture_id": {
+            "type": "string",
+            "title": "Capture Id"
+          },
+          "frame_number": {
+            "type": "integer",
+            "title": "Frame Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "capture_id",
+          "frame_number"
+        ],
+        "title": "FrameRef"
+      },
+      "HandshakeAttempt": {
+        "properties": {
+          "attempt_id": {
+            "type": "string",
+            "title": "Attempt Id"
+          },
+          "peer_context": {
+            "$ref": "#/components/schemas/PeerContext"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/HandshakeEvent"
+            },
+            "type": "array",
+            "title": "Events"
+          },
+          "observation_status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial",
+              "ambiguous",
+              "unsupported"
+            ],
+            "title": "Observation Status"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "followup_observations": {
+            "items": {
+              "$ref": "#/components/schemas/FollowupObservation"
+            },
+            "type": "array",
+            "title": "Followup Observations"
+          },
+          "connection_outcome": {
+            "type": "string",
+            "const": "unknown",
+            "title": "Connection Outcome",
+            "default": "unknown"
+          },
+          "context_version": {
+            "type": "integer",
+            "title": "Context Version",
+            "default": 1
+          },
+          "verification_readiness": {
+            "type": "string",
+            "const": "educational_only",
+            "title": "Verification Readiness",
+            "default": "educational_only"
+          }
+        },
+        "type": "object",
+        "required": [
+          "attempt_id",
+          "peer_context",
+          "events",
+          "observation_status",
+          "findings",
+          "followup_observations"
+        ],
+        "title": "HandshakeAttempt"
+      },
+      "HandshakeEvent": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "M1",
+              "M2",
+              "M3",
+              "M4",
+              "group_key",
+              "unknown"
+            ],
+            "title": "Role"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "ap_to_sta",
+              "sta_to_ap",
+              "unknown"
+            ],
+            "title": "Direction"
+          },
+          "frame_number": {
+            "type": "integer",
+            "title": "Frame Number"
+          },
+          "timestamp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timestamp"
+          },
+          "relative_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relative Ms"
+          },
+          "replay_counter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Counter"
+          },
+          "classification": {
+            "type": "string",
+            "enum": [
+              "supported",
+              "ambiguous",
+              "unsupported"
+            ],
+            "title": "Classification"
+          },
+          "classification_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Classification Reasons"
+          },
+          "retry": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "mac_retry",
+                  "handshake_retry",
+                  "possible_duplicate"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry"
+          },
+          "related_frame_numbers": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Related Frame Numbers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "direction",
+          "frame_number",
+          "timestamp",
+          "relative_ms",
+          "replay_counter",
+          "classification",
+          "classification_reasons"
+        ],
+        "title": "HandshakeEvent"
+      },
+      "InterfaceResponse": {
+        "properties": {
+          "stream_key": {
+            "type": "string",
+            "title": "Stream Key"
+          },
+          "section_number": {
+            "type": "integer",
+            "title": "Section Number"
+          },
+          "interface_id": {
+            "type": "integer",
+            "title": "Interface Id"
+          },
+          "link_type": {
+            "type": "integer",
+            "title": "Link Type"
+          },
+          "timestamp_resolution": {
+            "type": "string",
+            "title": "Timestamp Resolution"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stream_key",
+          "section_number",
+          "interface_id",
+          "link_type",
+          "timestamp_resolution"
+        ],
+        "title": "InterfaceResponse"
+      },
+      "JobResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "parse",
+              "report"
+            ],
+            "title": "Kind"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "parsing",
+              "analysing",
+              "exporting",
+              "ready",
+              "partial",
+              "failed",
+              "cancelled"
+            ],
+            "title": "State"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "cancel_requested": {
+            "type": "boolean",
+            "title": "Cancel Requested"
+          },
+          "result_ref": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaptureResult"
+              },
+              {
+                "$ref": "#/components/schemas/ReportResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Ref"
+          },
+          "processed_scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Reason"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApiError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "kind",
+          "state",
+          "progress",
+          "cancel_requested",
+          "result_ref",
+          "processed_scope",
+          "stop_reason",
+          "error"
+        ],
+        "title": "JobResponse"
+      },
+      "NegotiatedProfile": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "supported",
+              "unsupported",
+              "unknown",
+              "ambiguous"
+            ],
+            "title": "State"
+          },
+          "akm": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Akm"
+          },
+          "pairwise": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Pairwise"
+          },
+          "descriptor_type": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descriptor Type"
+          },
+          "descriptor_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descriptor Version"
+          },
+          "evidence_frame_numbers": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Evidence Frame Numbers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "title": "NegotiatedProfile"
+      },
+      "ParserStatus": {
+        "properties": {
+          "security_status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "outdated",
+              "unknown"
+            ],
+            "title": "Security Status"
+          },
+          "security_message": {
+            "type": "string",
+            "title": "Security Message"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "features": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Features"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "security_status",
+          "security_message",
+          "available",
+          "version",
+          "features",
+          "reason",
+          "error"
+        ],
+        "title": "ParserStatus"
+      },
+      "PeerContext": {
+        "properties": {
+          "stream_key": {
+            "type": "string",
+            "title": "Stream Key"
+          },
+          "ap": {
+            "type": "string",
+            "title": "Ap"
+          },
+          "sta": {
+            "type": "string",
+            "title": "Sta"
+          },
+          "ssid_display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ssid Display"
+          },
+          "ssid_hex": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ssid Hex"
+          },
+          "ssid_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "broadcast",
+                  "association_request",
+                  "user_supplied"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ssid Source"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/NegotiatedProfile"
+          },
+          "ssid_source_frame_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ssid Source Frame Number"
+          },
+          "ssid_source_after_exchange": {
+            "type": "boolean",
+            "title": "Ssid Source After Exchange",
+            "default": false
+          },
+          "ssid_ambiguous": {
+            "type": "boolean",
+            "title": "Ssid Ambiguous",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "stream_key",
+          "ap",
+          "sta",
+          "ssid_display",
+          "ssid_hex",
+          "ssid_source",
+          "profile"
+        ],
+        "title": "PeerContext"
+      },
+      "PublicAttempt": {
+        "properties": {
+          "ap_alias": {
+            "type": "string",
+            "title": "Ap Alias"
+          },
+          "sta_alias": {
+            "type": "string",
+            "title": "Sta Alias"
+          },
+          "stream_alias": {
+            "type": "string",
+            "title": "Stream Alias"
+          },
+          "observation_status": {
+            "type": "string",
+            "title": "Observation Status"
+          },
+          "context_version": {
+            "type": "integer",
+            "title": "Context Version"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/PublicEvent"
+            },
+            "type": "array",
+            "title": "Events"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/PublicFinding"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "followup_observations": {
+            "items": {
+              "$ref": "#/components/schemas/PublicFollowup"
+            },
+            "type": "array",
+            "title": "Followup Observations"
+          },
+          "connection_outcome": {
+            "type": "string",
+            "const": "unknown",
+            "title": "Connection Outcome",
+            "default": "unknown"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ap_alias",
+          "sta_alias",
+          "stream_alias",
+          "observation_status",
+          "context_version",
+          "events",
+          "findings",
+          "followup_observations"
+        ],
+        "title": "PublicAttempt"
+      },
+      "PublicEvent": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "direction": {
+            "type": "string",
+            "title": "Direction"
+          },
+          "frame_number": {
+            "type": "integer",
+            "title": "Frame Number"
+          },
+          "relative_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relative Ms"
+          },
+          "replay_counter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Counter"
+          },
+          "retry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "direction",
+          "frame_number",
+          "relative_ms",
+          "replay_counter",
+          "retry"
+        ],
+        "title": "PublicEvent"
+      },
+      "PublicFinding": {
+        "properties": {
+          "rule_id": {
+            "type": "string",
+            "title": "Rule Id"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "evidence_frame_numbers": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Evidence Frame Numbers"
+          },
+          "missing_steps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Steps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rule_id",
+          "summary",
+          "evidence_frame_numbers",
+          "missing_steps"
+        ],
+        "title": "PublicFinding"
+      },
+      "PublicFollowup": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "protected_data_seen",
+              "disconnect_frame_seen"
+            ],
+            "title": "Kind"
+          },
+          "frame_number": {
+            "type": "integer",
+            "title": "Frame Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "frame_number"
+        ],
+        "title": "PublicFollowup"
+      },
+      "PublicLearningReport": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": "AirHandshake 学习报告"
+          },
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version",
+            "default": "1"
+          },
+          "software_version": {
+            "type": "string",
+            "title": "Software Version",
+            "default": "0.1.0"
+          },
+          "analysis_version": {
+            "type": "string",
+            "title": "Analysis Version",
+            "default": "1"
+          },
+          "rule_version": {
+            "type": "string",
+            "title": "Rule Version",
+            "default": "1"
+          },
+          "provenance": {
+            "type": "string",
+            "enum": [
+              "local_capture",
+              "synthetic_demo"
+            ],
+            "title": "Provenance",
+            "default": "local_capture"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ReportScope"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Limitations"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/PublicAttempt"
+            },
+            "type": "array",
+            "title": "Attempts"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/PublicFinding"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "learning_points": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Learning Points"
+          },
+          "candidate_verification": {
+            "type": "string",
+            "const": "not_performed",
+            "title": "Candidate Verification",
+            "default": "not_performed"
+          },
+          "matching_lesson": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matching Lesson"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope",
+          "limitations",
+          "attempts",
+          "findings",
+          "learning_points"
+        ],
+        "title": "PublicLearningReport"
+      },
+      "ReportReceipt": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id"
+        ],
+        "title": "ReportReceipt"
+      },
+      "ReportResult": {
+        "properties": {
+          "report_id": {
+            "type": "string",
+            "title": "Report Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "report_id"
+        ],
+        "title": "ReportResult"
+      },
+      "ReportScope": {
+        "properties": {
+          "processed_frames": {
+            "type": "integer",
+            "title": "Processed Frames"
+          },
+          "related_frames": {
+            "type": "integer",
+            "title": "Related Frames"
+          },
+          "job_state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "partial"
+            ],
+            "title": "Job State"
+          },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Reason"
+          },
+          "selected_attempts": {
+            "type": "integer",
+            "title": "Selected Attempts",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "processed_frames",
+          "related_frames",
+          "job_state",
+          "stop_reason"
+        ],
+        "title": "ReportScope"
+      },
+      "ResourceLimits": {
+        "properties": {
+          "max_upload_bytes": {
+            "type": "integer",
+            "title": "Max Upload Bytes"
+          },
+          "max_frames": {
+            "type": "integer",
+            "title": "Max Frames"
+          },
+          "max_events": {
+            "type": "integer",
+            "title": "Max Events"
+          },
+          "max_events_hard": {
+            "type": "integer",
+            "title": "Max Events Hard"
+          },
+          "timeout_seconds": {
+            "type": "number",
+            "title": "Timeout Seconds"
+          },
+          "max_captures": {
+            "type": "integer",
+            "title": "Max Captures"
+          },
+          "max_tasks": {
+            "type": "integer",
+            "title": "Max Tasks"
+          },
+          "max_page_size": {
+            "type": "integer",
+            "title": "Max Page Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "max_upload_bytes",
+          "max_frames",
+          "max_events",
+          "max_events_hard",
+          "timeout_seconds",
+          "max_captures",
+          "max_tasks",
+          "max_page_size"
+        ],
+        "title": "ResourceLimits"
+      },
+      "Scope": {
+        "properties": {
+          "processed_frames": {
+            "type": "integer",
+            "title": "Processed Frames"
+          },
+          "related_frames": {
+            "type": "integer",
+            "title": "Related Frames"
+          },
+          "dropped_evidence_frames": {
+            "type": "integer",
+            "title": "Dropped Evidence Frames",
+            "default": 0
+          },
+          "protected_frames": {
+            "type": "integer",
+            "title": "Protected Frames",
+            "default": 0
+          },
+          "scan_complete": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scan Complete"
+          }
+        },
+        "type": "object",
+        "required": [
+          "processed_frames",
+          "related_frames"
+        ],
+        "title": "Scope"
+      },
+      "SystemResponse": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "tshark": {
+            "$ref": "#/components/schemas/ParserStatus"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/ResourceLimits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "tshark",
+          "limits"
+        ],
+        "title": "SystemResponse"
+      }
+    },
+    "securitySchemes": {
+      "LocalToken": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

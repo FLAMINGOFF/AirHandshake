@@ -1,0 +1,320 @@
+{
+  "$defs": {
+    "PublicAttempt": {
+      "properties": {
+        "ap_alias": {
+          "title": "Ap Alias",
+          "type": "string"
+        },
+        "sta_alias": {
+          "title": "Sta Alias",
+          "type": "string"
+        },
+        "stream_alias": {
+          "title": "Stream Alias",
+          "type": "string"
+        },
+        "observation_status": {
+          "title": "Observation Status",
+          "type": "string"
+        },
+        "context_version": {
+          "title": "Context Version",
+          "type": "integer"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/PublicEvent"
+          },
+          "title": "Events",
+          "type": "array"
+        },
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/PublicFinding"
+          },
+          "title": "Findings",
+          "type": "array"
+        },
+        "followup_observations": {
+          "items": {
+            "$ref": "#/$defs/PublicFollowup"
+          },
+          "title": "Followup Observations",
+          "type": "array"
+        },
+        "connection_outcome": {
+          "const": "unknown",
+          "default": "unknown",
+          "title": "Connection Outcome",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ap_alias",
+        "sta_alias",
+        "stream_alias",
+        "observation_status",
+        "context_version",
+        "events",
+        "findings",
+        "followup_observations"
+      ],
+      "title": "PublicAttempt",
+      "type": "object"
+    },
+    "PublicEvent": {
+      "properties": {
+        "role": {
+          "title": "Role",
+          "type": "string"
+        },
+        "direction": {
+          "title": "Direction",
+          "type": "string"
+        },
+        "frame_number": {
+          "title": "Frame Number",
+          "type": "integer"
+        },
+        "relative_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Relative Ms"
+        },
+        "replay_counter": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Replay Counter"
+        },
+        "retry": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Retry"
+        }
+      },
+      "required": [
+        "role",
+        "direction",
+        "frame_number",
+        "relative_ms",
+        "replay_counter",
+        "retry"
+      ],
+      "title": "PublicEvent",
+      "type": "object"
+    },
+    "PublicFinding": {
+      "properties": {
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "evidence_frame_numbers": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Evidence Frame Numbers",
+          "type": "array"
+        },
+        "missing_steps": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "rule_id",
+        "summary",
+        "evidence_frame_numbers",
+        "missing_steps"
+      ],
+      "title": "PublicFinding",
+      "type": "object"
+    },
+    "PublicFollowup": {
+      "properties": {
+        "kind": {
+          "enum": [
+            "protected_data_seen",
+            "disconnect_frame_seen"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "frame_number": {
+          "title": "Frame Number",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "frame_number"
+      ],
+      "title": "PublicFollowup",
+      "type": "object"
+    },
+    "ReportScope": {
+      "properties": {
+        "processed_frames": {
+          "title": "Processed Frames",
+          "type": "integer"
+        },
+        "related_frames": {
+          "title": "Related Frames",
+          "type": "integer"
+        },
+        "job_state": {
+          "enum": [
+            "ready",
+            "partial"
+          ],
+          "title": "Job State",
+          "type": "string"
+        },
+        "stop_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Stop Reason"
+        },
+        "selected_attempts": {
+          "default": 0,
+          "title": "Selected Attempts",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "processed_frames",
+        "related_frames",
+        "job_state",
+        "stop_reason"
+      ],
+      "title": "ReportScope",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "title": {
+      "default": "AirHandshake 学习报告",
+      "title": "Title",
+      "type": "string"
+    },
+    "schema_version": {
+      "default": "1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "software_version": {
+      "default": "0.1.0",
+      "title": "Software Version",
+      "type": "string"
+    },
+    "analysis_version": {
+      "default": "1",
+      "title": "Analysis Version",
+      "type": "string"
+    },
+    "rule_version": {
+      "default": "1",
+      "title": "Rule Version",
+      "type": "string"
+    },
+    "provenance": {
+      "default": "local_capture",
+      "enum": [
+        "local_capture",
+        "synthetic_demo"
+      ],
+      "title": "Provenance",
+      "type": "string"
+    },
+    "scope": {
+      "$ref": "#/$defs/ReportScope"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+    },
+    "attempts": {
+      "items": {
+        "$ref": "#/$defs/PublicAttempt"
+      },
+      "title": "Attempts",
+      "type": "array"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/PublicFinding"
+      },
+      "title": "Findings",
+      "type": "array"
+    },
+    "learning_points": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Learning Points",
+      "type": "array"
+    },
+    "candidate_verification": {
+      "const": "not_performed",
+      "default": "not_performed",
+      "title": "Candidate Verification",
+      "type": "string"
+    },
+    "matching_lesson": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Matching Lesson"
+    }
+  },
+  "required": [
+    "scope",
+    "limitations",
+    "attempts",
+    "findings",
+    "learning_points"
+  ],
+  "title": "PublicLearningReport",
+  "type": "object"
+}

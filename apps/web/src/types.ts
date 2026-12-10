@@ -1,144 +1,35 @@
-export type Role = "M1" | "M2" | "M3" | "M4" | "group_key" | "unknown";
-export type Direction = "ap_to_sta" | "sta_to_ap" | "unknown";
-export type ObservationStatus = "complete" | "partial" | "ambiguous" | "unsupported";
-export type Retry = "mac_retry" | "handshake_retry" | "possible_duplicate";
-export interface FrameRef {
-  capture_id: string;
-  frame_number: number;
-}
+import type * as Contract from "./generated/openapi";
 
-export interface Finding {
-  rule_id: string;
-  rule_version: string;
-  severity: "info" | "warning";
-  evidence_level: "observed" | "inferred" | "unknown";
-  summary: string;
-  observed_facts: string[];
-  evidence_frame_refs: FrameRef[];
-  field_assertions: string[];
-  possible_explanations: string[];
-  missing_evidence: string[];
-  suggested_lab_check: string | null;
-}
-
-export interface Event {
-  role: Role;
-  direction: Direction;
-  frame_number: number;
-  timestamp: string | null;
-  relative_ms: number | null;
-  replay_counter: string | null;
-  classification: "supported" | "ambiguous" | "unsupported";
-  classification_reasons: string[];
-  retry: Retry | null;
-  related_frame_numbers: number[];
-}
-
-export interface FrameEvidence extends FrameRef {
-  stream_key: string;
-  timestamp: string | null;
-  lengths: { original: number | null; captured: number | null; truncated: boolean };
-  addresses: { bssid: string | null; ta: string | null; ra: string | null; sa: string | null; da: string | null };
-  fields: Record<string, unknown>;
-  warnings: string[];
-}
-
-export interface Attempt {
-  attempt_id: string;
-  peer_context: {
-    stream_key: string;
-    ap: string;
-    sta: string;
-    ssid_display: string | null;
-    ssid_hex: string | null;
-    ssid_source: "broadcast" | "association_request" | "user_supplied" | null;
-    profile: {
-      state: "supported" | "unsupported" | "unknown" | "ambiguous";
-      akm: string[];
-      pairwise: string[];
-      descriptor_type: number | null;
-      descriptor_version: number | null;
-      evidence_frame_numbers: number[];
-    };
-  };
+// FastAPI serializes response defaults, including empty lists and nulls.
+export type Finding = Required<Contract.Finding>;
+export type Event = Required<Contract.HandshakeEvent>;
+export type Attempt = Omit<Required<Contract.HandshakeAttempt>, "events" | "findings"> & {
   events: Event[];
-  observation_status: ObservationStatus;
   findings: Finding[];
-  followup_observations: {
-    kind: "protected_data_seen" | "disconnect_frame_seen";
-    frame_number: number;
-  }[];
-  connection_outcome: "unknown";
-  context_version: number;
-  verification_readiness: "educational_only";
-}
+};
+export type AttemptPage = Omit<Contract.AttemptsPage, "items"> & { items: Attempt[] };
 
-export type JobState = "queued" | "parsing" | "analysing" | "exporting" | "ready" | "partial" | "failed" | "cancelled";
-export type ReportFormat = "markdown" | "json";
+export type LocalCapture = Omit<Contract.CaptureResponse, "findings"> & { findings: Finding[] };
+export type DemoCapture = Omit<LocalCapture, "provenance" | "parser_version"> & {
+  provenance: "synthetic_demo";
+  parser_version: null;
+};
+export type Capture = LocalCapture | DemoCapture;
 
-export interface Capture {
-  capture_id: string;
-  schema_version: string;
-  analysis_version: string;
-  rule_version: string;
-  provenance: "local_capture" | "synthetic_demo";
-  format: string;
-  size: number;
-  filename: string;
-  interfaces: unknown[];
-  limitations: string[];
-  findings: Finding[];
-  observation_count: number;
-  parser_version: string | null;
-  tshark_version: string | null;
-  job_state: JobState;
-  window_seconds?: number;
-  processed_scope?: Progress;
-  stop_reason?: string | null;
-}
-
-export interface Progress {
-  processed_frames: number;
-  related_frames: number;
-}
-export interface ApiErrorBody {
-  code: string;
-  message: string;
-  details: unknown;
-  retryable: boolean;
-}
-
-export interface Job {
-  job_id: string;
-  kind: "parse" | "report";
-  state: JobState;
-  progress: Progress;
-  cancel_requested: boolean;
-  result_ref: { capture_id: string; analysis_version: string } | { report_id: string } | null;
-  processed_scope: Progress;
-  stop_reason: string | null;
-  error: ApiErrorBody | null;
-}
-
-export type TsharkSecurityStatus = "ok" | "outdated" | "unknown";
-
-export interface SystemInfo {
-  version: string;
-  tshark: {
-    available: boolean;
-    version: string | null;
-    features: string[];
-    reason: string | null;
-    error: string | null;
-    security_status: TsharkSecurityStatus;
-    security_message: string;
-  };
-  limits: { max_upload_bytes: number; max_frames: number; max_events: number; timeout_seconds: number };
-}
-
-export interface Page<T> {
-  items: T[];
-  total: number;
-  offset: number;
-  limit: number;
-}
+export type Role = Event["role"];
+export type Direction = Event["direction"];
+export type ObservationStatus = Attempt["observation_status"];
+export type Retry = NonNullable<Event["retry"]>;
+export type Job = Contract.JobResponse;
+export type JobState = Job["state"];
+export type SystemInfo = Contract.SystemResponse;
+export type TsharkSecurityStatus = SystemInfo["tshark"]["security_status"];
+export type ApiErrorBody = Contract.ApiError;
+export type FrameEvidence = Contract.FrameEvidence;
+export type CaptureReceipt = Contract.CaptureReceipt;
+export type ContextRequest = Contract.Api.ContextApiV1AttemptsAttemptIdContextPatch.RequestBody;
+export type ReportRequest = Contract.Api.CreateReportApiV1CapturesCaptureIdReportsPost.RequestBody;
+export type ReportReceipt = Contract.ReportReceipt;
+export type ReportFormat = ReportRequest["format"];
+export type PublicAttempt = Contract.PublicAttempt;
+export type PublicLearningReport = Contract.PublicLearningReport;

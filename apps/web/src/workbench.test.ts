@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import localReportSchema from "../../../schemas/local-learning-report.schema.json";
 import { demoReport, demoSamples } from "./demo";
 import { consumeToken, LocalApiProvider } from "./providers";
+import type { PublicLearningReport } from "./types";
 
 describe("synthetic demos", () => {
   it("preserves evidence for complete, missing, and repeated exchanges", () => {
@@ -25,11 +27,38 @@ describe("synthetic demos", () => {
     const { events, peer_context } = sample.attempts[0];
     expect(json).toContain(JSON.stringify(events[0].replay_counter));
     for (const report of [markdown, json]) {
-      expect(report).toContain("AP-01");
-      expect(report).toContain("STA-01");
+      expect(report).toContain("AP 01");
+      expect(report).toContain("STA 01");
       expect(report).not.toContain(peer_context.ap);
       expect(report).not.toContain(peer_context.sta);
       expect(report).not.toContain(peer_context.ssid_display!);
+    }
+  });
+
+  it("uses the public report schema and aliases for every synthetic sample", async () => {
+    const { $defs: definitions, properties } = localReportSchema;
+    function expectFields(row: object, fields: object) {
+      expect(Object.keys(row).sort()).toEqual(Object.keys(fields).sort());
+    }
+    for (const sample of demoSamples) {
+      const report = JSON.parse(await demoReport(sample, null, "json").text()) as PublicLearningReport;
+      expectFields(report, properties);
+      expectFields(report.scope, definitions.ReportScope.properties);
+      expect(report.provenance).toBe("synthetic_demo");
+      expect(report.scope.selected_attempts).toBe(sample.attempts.length);
+      for (const attempt of report.attempts) {
+        expectFields(attempt, definitions.PublicAttempt.properties);
+        expect(attempt.ap_alias).toMatch(/^AP \d{2,}$/);
+        expect(attempt.sta_alias).toMatch(/^STA \d{2,}$/);
+        expect(attempt.stream_alias).toMatch(/^捕获流 \d{2,}$/);
+        attempt.events.forEach((event) => expectFields(event, definitions.PublicEvent.properties));
+        attempt.findings.forEach((finding) => expectFields(finding, definitions.PublicFinding.properties));
+        attempt.followup_observations.forEach((followup) => expectFields(followup, definitions.PublicFollowup.properties));
+      }
+      report.findings.forEach((finding) => expectFields(finding, definitions.PublicFinding.properties));
+      if (sample.id === "retry") {
+        expect(report.attempts.map((attempt) => attempt.sta_alias)).toEqual(["STA 01", "STA 01", "STA 02"]);
+      }
     }
   });
 });

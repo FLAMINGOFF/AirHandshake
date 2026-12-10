@@ -1,4 +1,4 @@
-import type { Attempt, Capture, FrameEvidence, ReportFormat } from "./types";
+import type { Attempt, DemoCapture, FrameEvidence, PublicAttempt, PublicLearningReport, ReportFormat } from "./types";
 
 export const learningCards = [
   {
@@ -65,7 +65,7 @@ export interface DemoSample {
   id: "complete" | "partial" | "retry";
   label: string;
   description: string;
-  capture: Capture;
+  capture: DemoCapture;
   attempts: Attempt[];
   frames: FrameEvidence[];
 }
@@ -289,13 +289,16 @@ function makeSample(
       format: "pcapng",
       size: frames.reduce((sum, frame) => sum + (frame.lengths.captured ?? 0), 0),
       filename: `airlab-${id}.pcapng`,
-      interfaces: [STREAM],
+      interfaces: [{ stream_key: STREAM, section_number: 0, interface_id: 0, link_type: 127, timestamp_resolution: "0.000001" }],
       limitations: SAMPLE_LIMITATIONS,
       findings: [],
       observation_count: frames.length,
       parser_version: null,
       tshark_version: null,
       job_state: "ready",
+      processed_scope: { processed_frames: frames.length, related_frames: frames.length },
+      stop_reason: null,
+      window_seconds: 30,
     },
   };
 }
@@ -355,14 +358,22 @@ const reportFindingText: Record<string, string> = {
 
 export function demoReport(sample: DemoSample, attemptId: string | null, format: ReportFormat): Blob {
   const selectedAttempts = sample.attempts.filter((attempt) => !attemptId || attempt.attempt_id === attemptId);
-  const peers = new Map<string, number>();
-  const attempts = selectedAttempts.map((attempt) => {
-    const sta = attempt.peer_context.sta;
-    if (!peers.has(sta)) peers.set(sta, peers.size + 1);
+  const apAliases = new Map<string, string>();
+  const stationAliases = new Map<string, string>();
+  const streamAliases = new Map<string, string>();
+  function alias(aliases: Map<string, string>, value: string, prefix: string) {
+    const first = aliases.get(value);
+    if (first) return first;
+    const label = prefix + " " + String(aliases.size + 1).padStart(2, "0");
+    aliases.set(value, label);
+    return label;
+  }
+  const attempts = selectedAttempts.map((attempt): PublicAttempt => {
+    const peer = attempt.peer_context;
     return {
-      ap_alias: "AP-01",
-      sta_alias: `STA-${String(peers.get(sta)).padStart(2, "0")}`,
-      stream_alias: "捕获流 01",
+      ap_alias: alias(apAliases, peer.ap, "AP"),
+      sta_alias: alias(stationAliases, peer.sta, "STA"),
+      stream_alias: alias(streamAliases, peer.stream_key, "捕获流"),
       observation_status: attempt.observation_status,
       connection_outcome: "unknown",
       context_version: attempt.context_version,
@@ -394,13 +405,20 @@ export function demoReport(sample: DemoSample, attemptId: string | null, format:
     analysis_version: VERSION,
     rule_version: VERSION,
     provenance: "synthetic_demo",
-    scope: { related_frames: sample.frames.length, selected_attempts: attempts.length },
+    scope: {
+      processed_frames: sample.frames.length,
+      related_frames: sample.frames.length,
+      job_state: "ready",
+      stop_reason: null,
+      selected_attempts: attempts.length,
+    },
     attempts,
+    findings: [],
     candidate_verification: "not_performed",
     matching_lesson: matchingEvidence ? "演示轨迹包含 STA 侧 M2 与 AP 侧 M3 的示意匹配结果。" : "该样本聚焦捕获证据与会话关联。",
     learning_points: ["观察到握手帧只说明捕获范围内的无线交换。"],
     limitations: SAMPLE_LIMITATIONS,
-  };
+  } satisfies PublicLearningReport;
   if (format === "json") {
     return new Blob([JSON.stringify(report, null, 2), "\n"], { type: "application/json;charset=utf-8" });
   }
