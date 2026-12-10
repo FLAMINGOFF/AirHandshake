@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowRightLeft, ArrowUp, BookOpen, Check, ChevronRight, CircleCheck, CircleDashed, CircleHelp, CircleSlash, CircleX, Copy, Eye, EyeOff, FileSearch, Layers3, ListTree, LoaderCircle, Pause, Play, Repeat2, Router, ScanLine, ScanSearch, Search, SkipBack, SkipForward, Smartphone, TriangleAlert, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowRightLeft, ArrowUp, BookOpen, Check, ChevronRight, CircleCheck, CircleDashed, CircleHelp, CircleSlash, CircleX, Copy, Eye, EyeOff, FileSearch, Info, Layers3, ListTree, LoaderCircle, Pause, Play, Repeat2, Router, ScanLine, ScanSearch, Search, SkipBack, SkipForward, Smartphone, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SequenceGlyph } from "./Brand";
 import { connectionStages, demoMicTrace, demoSamples, learningCards, learningQuestions, protocolStages } from "./demo";
@@ -491,10 +491,11 @@ export function Learning({ synthetic }: { synthetic: boolean }) {
   </section>;
 }
 
-function MicResult({ side, value }: { side: string; value: string }) {
-  const matched = value === "匹配";
-  return <span className={"mic-result" + (matched ? " is-match" : "")}>
-    {matched ? <Check size={13} strokeWidth={2.5} /> : <CircleX size={13} />}{side} {value}
+/** One MIC comparison. The synthetic trace passes only the label; live results also pass the outcome. */
+export function MicResult({ side, value, result }: { side: string; value: string; result?: "matched" | "not_matched" | "not_verifiable" }) {
+  const outcome = result ?? (value === "匹配" ? "matched" : "not_matched");
+  return <span className={"mic-result" + (outcome === "matched" ? " is-match" : outcome === "not_verifiable" ? " is-unknown" : "")}>
+    {outcome === "matched" ? <Check size={13} strokeWidth={2.5} /> : outcome === "not_verifiable" ? <CircleHelp size={13} /> : <CircleX size={13} />}{side} {value}
   </span>;
 }
 
@@ -502,11 +503,29 @@ export function Empty({ icon, title, text, children }: { icon: ReactNode; title:
   return <div className="empty"><span className="empty-icon">{icon}</span><strong>{title}</strong><p>{text}</p>{children}</div>;
 }
 
-export function JobProgress({ title, frames, related, cancel }: { title: string; frames: number; related: number; cancel?: () => void }) {
+interface JobProgressProps {
+  title: string;
+  frames?: number;
+  related?: number;
+  /** Replaces the frame counts, for jobs that count something else. */
+  detail?: ReactNode;
+  cancel?: () => void;
+  cancelLabel?: string;
+}
+
+export function JobProgress({ title, frames = 0, related = 0, detail, cancel, cancelLabel = "取消解析" }: JobProgressProps) {
   return <section className="job-progress" role="status">
     <span className="job-icon"><LoaderCircle size={18} className="spin" /></span>
-    <div className="job-copy"><strong>{title}</strong><p>已处理 {frames.toLocaleString()} 帧 · 相关帧 {related.toLocaleString()}</p></div>
-    {cancel && <button onClick={cancel} type="button" className="button button-secondary">取消解析</button>}
+    <div className="job-copy"><strong>{title}</strong><p>{detail ?? <>已处理 {frames.toLocaleString()} 帧 · 相关帧 {related.toLocaleString()}</>}</p></div>
+    {cancel && <button onClick={cancel} type="button" className="button button-secondary">{cancelLabel}</button>}
     <span className="job-bar" aria-hidden="true"><span /></span>
   </section>;
+}
+
+export function Banner({ tone, children, onClose, closeLabel }: { tone: "info" | "warning"; children: ReactNode; onClose?: () => void; closeLabel?: string }) {
+  return <div className={"banner banner-" + tone} role={tone === "warning" ? "alert" : "status"}>
+    {tone === "warning" ? <TriangleAlert size={16} /> : <Info size={16} />}
+    <span className="banner-text">{children}</span>
+    {onClose && <button type="button" className="icon-button icon-button-ghost" aria-label={closeLabel} onClick={onClose}><X size={15} /></button>}
+  </div>;
 }

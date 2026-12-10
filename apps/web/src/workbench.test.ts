@@ -63,6 +63,27 @@ describe("synthetic demos", () => {
   });
 });
 
+describe("synthetic demo verification", () => {
+  it("states in every demo report that no live candidate verification ran", async () => {
+    const { $defs: definitions } = localReportSchema;
+    for (const sample of demoSamples) {
+      for (const attempt of sample.attempts) {
+        expect(attempt.verification_readiness).toBe("missing_material");
+        expect(attempt.verification_detail.missing).toEqual(["eapol"]);
+      }
+      const report = JSON.parse(await demoReport(sample, null, "json").text()) as PublicLearningReport;
+      expect(report.candidate_verification).toBe("not_performed");
+      for (const attempt of report.attempts) {
+        expect(Object.keys(attempt.verification).sort()).toEqual(Object.keys(definitions.PublicVerification.properties).sort());
+        expect(attempt.verification).toMatchObject({ performed: false, outcome: "not_performed", tested_candidates: 0, matched_frames: [] });
+      }
+      const markdown = await demoReport(sample, null, "markdown").text();
+      expect(markdown).toContain("演示模式不做实时验证");
+      expect(markdown).toContain("本报告未执行候选口令验证。");
+    }
+  });
+});
+
 describe("local session", () => {
   it("consumes the token fragment and preserves the path and sample query", () => {
     const replaceState = vi.fn();

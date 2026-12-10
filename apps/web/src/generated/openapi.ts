@@ -34,6 +34,26 @@ export interface AttemptsPage {
   limit: number;
 }
 
+/** CandidateResult */
+export interface CandidateResult {
+  /** Candidate Id */
+  candidate_id: string;
+  /** Status */
+  status:
+    | "matched"
+    | "not_matched"
+    | "mixed"
+    | "not_verifiable"
+    | "not_tested"
+    | "cancelled";
+  /** Elapsed Ms */
+  elapsed_ms?: number | null;
+  /** Evidence Sides */
+  evidence_sides?: ("client" | "ap")[];
+  /** Per Frame Results */
+  per_frame_results?: FrameMicResult[];
+}
+
 /** CaptureReceipt */
 export interface CaptureReceipt {
   /** Capture Id */
@@ -174,6 +194,18 @@ export interface FrameLengths {
   truncated: boolean;
 }
 
+/** FrameMicResult */
+export interface FrameMicResult {
+  /** Frame Number */
+  frame_number: number;
+  /** Role */
+  role: "M2" | "M3" | "M4";
+  /** Side */
+  side: "client" | "ap";
+  /** Result */
+  result: "matched" | "not_matched" | "not_verifiable";
+}
+
 /** FrameRef */
 export interface FrameRef {
   /** Capture Id */
@@ -205,11 +237,13 @@ export interface HandshakeAttempt {
    * @default 1
    */
   context_version?: number;
-  /**
-   * Verification Readiness
-   * @default "educational_only"
-   */
-  verification_readiness?: "educational_only";
+  /** Verification Readiness */
+  verification_readiness:
+    | "ready"
+    | "missing_material"
+    | "ambiguous"
+    | "unsupported";
+  verification_detail: VerificationDetail;
 }
 
 /** HandshakeEvent */
@@ -255,12 +289,13 @@ export interface JobResponse {
   /** Job Id */
   job_id: string;
   /** Kind */
-  kind: "parse" | "report";
+  kind: "parse" | "verify" | "report";
   /** State */
   state:
     | "queued"
     | "parsing"
     | "analysing"
+    | "verifying"
     | "exporting"
     | "ready"
     | "partial"
@@ -270,11 +305,12 @@ export interface JobResponse {
   /** Cancel Requested */
   cancel_requested: boolean;
   /** Result Ref */
-  result_ref: CaptureResult | ReportResult | null;
+  result_ref: CaptureResult | VerificationRef | ReportResult | null;
   processed_scope: Scope;
   /** Stop Reason */
   stop_reason: string | null;
   error: ApiError | null;
+  verification_progress?: VerificationProgress | null;
 }
 
 /** NegotiatedProfile */
@@ -363,6 +399,8 @@ export interface PublicAttempt {
    * @default "unknown"
    */
   connection_outcome?: "unknown";
+  /** Whether candidate verification ran for the current context, without any candidate. */
+  verification: PublicVerification;
 }
 
 /** PublicEvent */
@@ -446,9 +484,74 @@ export interface PublicLearningReport {
    * Candidate Verification
    * @default "not_performed"
    */
-  candidate_verification?: "not_performed";
+  candidate_verification?: "not_performed" | "performed";
   /** Matching Lesson */
   matching_lesson?: string | null;
+}
+
+/** PublicMatchedFrame */
+export interface PublicMatchedFrame {
+  /** Frame Number */
+  frame_number: number;
+  /** Side */
+  side: "client" | "ap";
+}
+
+/**
+ * PublicVerification
+ * Whether candidate verification ran for the current context, without any candidate.
+ */
+export interface PublicVerification {
+  /** Readiness */
+  readiness: "ready" | "missing_material" | "ambiguous" | "unsupported";
+  /**
+   * Performed
+   * @default false
+   */
+  performed?: boolean;
+  /**
+   * Outcome
+   * @default "not_performed"
+   */
+  outcome?:
+    | "not_performed"
+    | "matched"
+    | "mixed"
+    | "not_matched"
+    | "not_verifiable"
+    | "not_tested";
+  /**
+   * Tested Candidates
+   * @default 0
+   */
+  tested_candidates?: number;
+  /**
+   * Untested Candidates
+   * @default 0
+   */
+  untested_candidates?: number;
+  /**
+   * Matched Sides
+   * @default []
+   */
+  matched_sides?: ("client" | "ap")[];
+  /**
+   * Matched Frames
+   * @default []
+   */
+  matched_frames?: PublicMatchedFrame[];
+  /**
+   * Missing Material
+   * @default []
+   */
+  missing_material?: (
+    | "ssid"
+    | "anonce"
+    | "snonce"
+    | "eapol"
+    | "profile"
+    | "association"
+  )[];
 }
 
 /** ReportReceipt */
@@ -520,12 +623,143 @@ export interface Scope {
   scan_complete?: boolean | null;
 }
 
+/** SelectedFrame */
+export interface SelectedFrame {
+  /** Frame Number */
+  frame_number: number;
+  /** Role */
+  role: "M2" | "M3" | "M4";
+  /** Side */
+  side: "client" | "ap";
+}
+
 /** SystemResponse */
 export interface SystemResponse {
   /** Version */
   version: string;
   tshark: ParserStatus;
   limits: ResourceLimits;
+}
+
+/** VerificationDetail */
+export interface VerificationDetail {
+  /**
+   * Profile Id
+   * @default "wpa2_psk_ccmp_v2"
+   */
+  profile_id?: "wpa2_psk_ccmp_v2";
+  /** Reason Codes */
+  reason_codes?: string[];
+  /** Missing */
+  missing?: (
+    | "ssid"
+    | "anonce"
+    | "snonce"
+    | "eapol"
+    | "profile"
+    | "association"
+  )[];
+  /** Ambiguous */
+  ambiguous?: (
+    | "ssid"
+    | "anonce"
+    | "snonce"
+    | "eapol"
+    | "profile"
+    | "association"
+  )[];
+  /** Frames */
+  frames?: VerificationFrame[];
+}
+
+/**
+ * VerificationFrame
+ * How one observed key message can take part in candidate verification.
+ */
+export interface VerificationFrame {
+  /** Frame Number */
+  frame_number: number;
+  /** Role */
+  role: "M1" | "M2" | "M3" | "M4";
+  /** Side */
+  side: "client" | "ap";
+  /** Material */
+  material:
+    | "usable"
+    | "integrity_limited"
+    | "unmapped"
+    | "unsupported_encapsulation"
+    | "protected"
+    | "truncated"
+    | "length_conflict"
+    | "field_conflict";
+  /** Uses */
+  uses?: ("anonce" | "snonce" | "mic")[];
+}
+
+/** VerificationProgress */
+export interface VerificationProgress {
+  /** Candidate Count */
+  candidate_count: number;
+  /** Tested Count */
+  tested_count: number;
+}
+
+/** VerificationReceipt */
+export interface VerificationReceipt {
+  /** Job Id */
+  job_id: string;
+}
+
+/** VerificationRef */
+export interface VerificationRef {
+  /** Verification Id */
+  verification_id: string;
+}
+
+/**
+ * VerificationResult
+ * Per-candidate MIC comparisons. Candidate text and derived keys are never included.
+ */
+export interface VerificationResult {
+  /** Verification Id */
+  verification_id: string;
+  /** Capture Id */
+  capture_id: string;
+  /** Attempt Id */
+  attempt_id: string;
+  /**
+   * Profile Id
+   * @default "wpa2_psk_ccmp_v2"
+   */
+  profile_id?: "wpa2_psk_ccmp_v2";
+  /** Context Version */
+  context_version: number;
+  /**
+   * Context Current
+   * @default true
+   */
+  context_current?: boolean;
+  /** State */
+  state: "ready" | "partial" | "cancelled";
+  /** Stop Reason */
+  stop_reason?: string | null;
+  /** Selected Frames */
+  selected_frames: SelectedFrame[];
+  /** Candidate Count */
+  candidate_count: number;
+  /** Tested Count */
+  tested_count: number;
+  /** Untested Candidate Ids */
+  untested_candidate_ids: string[];
+  /** Candidates */
+  candidates: CandidateResult[];
+  /** Notice */
+  notice?: string | null;
+  /** Findings */
+  findings?: Finding[];
+  /** Limitations */
+  limitations?: string[];
 }
 
 export namespace Api {
@@ -714,6 +948,65 @@ export namespace Api {
     };
     export type RequestHeaders = {};
     export type ResponseBody = HandshakeAttempt;
+  }
+
+  /**
+   * No description
+   * @name VerificationJobApiV1AttemptsAttemptIdVerificationJobsPost
+   * @summary Verification Job
+   * @request POST:/api/v1/attempts/{attempt_id}/verification-jobs
+   * @secure
+   */
+  export namespace VerificationJobApiV1AttemptsAttemptIdVerificationJobsPost {
+    export type RequestParams = {
+      /** Attempt Id */
+      attemptId: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = {
+      /**
+       * Context Version
+       * @min 1
+       */
+      context_version: number;
+      /**
+       * Candidates
+       * @maxItems 100
+       * @minItems 1
+       */
+      candidates: {
+        /**
+         * Candidate Id
+         * @pattern ^[A-Za-z0-9_-]{1,32}$
+         */
+        candidate_id: string;
+        /**
+         * Passphrase
+         * 8-63 printable ASCII characters. The service rejects other input with a reason code and never echoes, logs or stores the text.
+         */
+        passphrase: string;
+      }[];
+    };
+    export type RequestHeaders = {};
+    export type ResponseBody = VerificationReceipt;
+  }
+
+  /**
+   * No description
+   * @name VerificationApiV1VerificationsVerificationIdGet
+   * @summary Verification
+   * @request GET:/api/v1/verifications/{verification_id}
+   * @secure
+   */
+  export namespace VerificationApiV1VerificationsVerificationIdGet {
+    export type RequestParams = {
+      /** Verification Id */
+      verificationId: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = VerificationResult;
   }
 
   /**

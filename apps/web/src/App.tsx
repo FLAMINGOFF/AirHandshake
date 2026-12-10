@@ -5,7 +5,8 @@ import { demoReport, demoSamples, type DemoSample } from "./demo";
 import { formatBytes, jobLabels, ssidTextToHex, stopReasonLabel, tsharkSecurityLabels, tsharkUpdateGuidance } from "./labels";
 import { consumeToken, downloadReport, LocalApiError, LocalApiProvider, localBuild } from "./providers";
 import { useTheme } from "./theme";
-import { Evidence, Findings, FRAMES_PER_VIEW, JobProgress, Learning, PanelTitle, Sidebar, Timeline } from "./Workbench";
+import { Banner, Evidence, Findings, FRAMES_PER_VIEW, JobProgress, Learning, PanelTitle, Sidebar, Timeline } from "./Workbench";
+import { CandidateVerification } from "./Verification";
 import { isHandshakeAttempt } from "./timeline";
 import type { Attempt, AttemptPage, FrameEvidence, Job, LocalCapture, ReportFormat, SystemInfo } from "./types";
 
@@ -288,13 +289,22 @@ export function App() {
     return api.report(capture.capture_id, attemptId, format);
   }
 
-  async function updateSsid(selected: Attempt, ssid: string) {
-    if (!api || !captureId) return;
-    const next = await api.updateContext(selected, ssid);
+  function storeAttempt(next: Attempt) {
     setLocalDetail(next);
     setEntries((previous) => previous.map((item) => item.capture.capture_id === captureId
       ? { ...item, attempts: { ...item.attempts, items: item.attempts.items.map((stored) => stored.attempt_id === next.attempt_id ? next : stored) } }
       : item));
+  }
+
+  async function updateSsid(selected: Attempt, ssid: string) {
+    if (!api || !captureId) return;
+    storeAttempt(await api.updateContext(selected, ssid));
+  }
+
+  /** Read readiness and the context version again, for example after another tab changed the SSID. */
+  async function refreshAttempt(id: string) {
+    if (!api || !captureId) return;
+    storeAttempt(await api.attempt(id));
   }
 
   const uploadLimit = system ? formatBytes(system.limits.max_upload_bytes) : null;
@@ -401,6 +411,8 @@ export function App() {
         <Learning synthetic={synthetic} />
       </div>
       {!synthetic && attempt && api && <SsidContext key={attempt.attempt_id} attempt={attempt} save={(ssid) => updateSsid(attempt, ssid)} />}
+      {!synthetic && attempt && api && <CandidateVerification key={"verify-" + attempt.attempt_id} api={api} attempt={attempt} onFrame={selectFrame}
+        onRefresh={() => refreshAttempt(attempt.attempt_id)} />}
       <footer className="app-footer">
         <span className="footer-brand"><LogoMark className="logo-small" />AirHandshake</span>
         <span>{synthetic ? "演示由合成帧证据驱动" : "报告仅包含脱敏的学习证据"}</span>
@@ -408,14 +420,6 @@ export function App() {
     </main>
     {reportOpen && <ReportDialog generate={exportReport} onClose={() => setReportOpen(false)} />}
     {deleteOpen && <DeleteDialog deleteCapture={deleteCapture} onClose={() => setDeleteOpen(false)} />}
-  </div>;
-}
-
-function Banner({ tone, children, onClose, closeLabel }: { tone: "info" | "warning"; children: ReactNode; onClose?: () => void; closeLabel?: string }) {
-  return <div className={"banner banner-" + tone} role={tone === "warning" ? "alert" : "status"}>
-    {tone === "warning" ? <TriangleAlert size={16} /> : <Info size={16} />}
-    <span className="banner-text">{children}</span>
-    {onClose && <button type="button" className="icon-button icon-button-ghost" aria-label={closeLabel} onClick={onClose}><X size={15} /></button>}
   </div>;
 }
 

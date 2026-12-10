@@ -1,4 +1,21 @@
-import type { ApiErrorBody, Attempt, AttemptPage, CaptureReceipt, ContextRequest, FrameEvidence, Job, LocalCapture, ReportFormat, ReportReceipt, ReportRequest, SystemInfo } from "./types";
+import type {
+  ApiErrorBody,
+  Attempt,
+  AttemptPage,
+  CaptureReceipt,
+  ContextRequest,
+  FrameEvidence,
+  Job,
+  LocalCapture,
+  ReportFormat,
+  ReportReceipt,
+  ReportRequest,
+  SystemInfo,
+  VerificationCandidate,
+  VerificationReceipt,
+  VerificationRequest,
+  VerificationResult,
+} from "./types";
 
 export const localBuild = import.meta.env.MODE === "capture";
 const terminalStates = new Set<Job["state"]>(["ready", "partial", "failed", "cancelled"]);
@@ -17,6 +34,8 @@ export class LocalApiError extends Error {
   constructor(
     message: string,
     public readonly status: number,
+    public readonly code: string | null = null,
+    public readonly details: Record<string, unknown> = {},
   ) {
     super(message);
     this.name = "LocalApiError";
@@ -38,7 +57,7 @@ export class LocalApiProvider {
       const message = response.status === 401
         ? "本机会话已失效，请通过 AirHandshake 启动器重新打开工作台。"
         : detail?.message ?? "本机服务返回错误（" + response.status + "）。";
-      throw new LocalApiError(message, response.status);
+      throw new LocalApiError(message, response.status, detail?.code ?? null, detail?.details ?? {});
     }
     return response;
   }
@@ -56,12 +75,14 @@ export class LocalApiProvider {
     body.append("file", file);
     return this.json<CaptureReceipt>("/captures", { method: "POST", body });
   }
-  async waitForJob(id: string, onUpdate?: (job: Job) => void) {
+  async waitForJob(id: string, onUpdate?: (job: Job) => void, signal?: AbortSignal) {
     for (;;) {
-      const job = await this.json<Job>("/jobs/" + encodeURIComponent(id));
+      const job = await this.json<Job>("/jobs/" + encodeURIComponent(id), { signal });
+      signal?.throwIfAborted();
       onUpdate?.(job);
       if (terminalStates.has(job.state)) return job;
       await new Promise<void>((resolve) => setTimeout(resolve, 450));
+      signal?.throwIfAborted();
     }
   }
   cancelJob(id: string) {
@@ -86,6 +107,18 @@ export class LocalApiProvider {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
+  }
+  /** Candidates travel only in this POST body, never in a URL, log line or browser storage. */
+  startVerification(attempt: Attempt, candidates: VerificationCandidate[]) {
+    const body: VerificationRequest = { context_version: attempt.context_version, candidates };
+    return this.json<VerificationReceipt>("/attempts/" + encodeURIComponent(attempt.attempt_id) + "/verification-jobs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+  verification(id: string, signal?: AbortSignal) {
+    return this.json<VerificationResult>("/verifications/" + encodeURIComponent(id), { signal });
   }
   async deleteCapture(id: string) {
     await this.request("/captures/" + encodeURIComponent(id), { method: "DELETE" });

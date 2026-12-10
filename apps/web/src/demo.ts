@@ -111,6 +111,20 @@ const flagsByRole = {
   M4: { key_info: 778, ack: false, mic_flag: true, install: false, secure: true, encrypted_key_data: false },
 } as const;
 
+/** Synthetic frames carry no raw EAPOL-Key records, so the demo never runs live candidate verification. */
+function demoVerification(): Pick<Attempt, "verification_readiness" | "verification_detail"> {
+  return {
+    verification_readiness: "missing_material",
+    verification_detail: {
+      profile_id: "wpa2_psk_ccmp_v2",
+      reason_codes: ["VERIFY_MATERIAL_MISSING"],
+      missing: ["eapol"],
+      ambiguous: [],
+      frames: [],
+    },
+  };
+}
+
 function timestamp(ms: number): string {
   const microseconds = Math.round(ms * 1000);
   const elapsedSeconds = Math.floor(microseconds / 1_000_000);
@@ -274,7 +288,7 @@ function makeSample(
       followup_observations: spec.followupFrame ? [{ kind: "protected_data_seen", frame_number: spec.followupFrame }] : [],
       connection_outcome: "unknown",
       context_version: 1,
-      verification_readiness: "educational_only",
+      ...demoVerification(),
     };
   });
   return {
@@ -395,6 +409,16 @@ export function demoReport(sample: DemoSample, attemptId: string | null, format:
         kind: observation.kind,
         frame_number: observation.frame_number,
       })),
+      verification: {
+        readiness: attempt.verification_readiness,
+        performed: false,
+        outcome: "not_performed",
+        tested_candidates: 0,
+        untested_candidates: 0,
+        matched_sides: [],
+        matched_frames: [],
+        missing_material: attempt.verification_detail.missing,
+      },
     };
   });
   const matchingEvidence = sample.id === "complete" && attempts.length > 0;
@@ -448,7 +472,7 @@ export function demoReport(sample: DemoSample, attemptId: string | null, format:
       const label = observation.kind === "protected_data_seen" ? "受保护的数据" : "断连";
       lines.push(`- 后续观察到${label}（第 ${observation.frame_number} 帧）。`);
     }
-    if (attempt.findings.length || attempt.followup_observations.length) lines.push("");
+    lines.push("- 候选验证：合成样本不含原始 EAPOL 报文，演示模式不做实时验证。", "");
   }
   lines.push(
     "## 教学与范围", "", "本报告未执行候选口令验证。", report.matching_lesson, "",

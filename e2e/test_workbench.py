@@ -154,3 +154,71 @@ def test_static_demo_works_on_project_path_without_api(browser, tmp_path, width)
             assert all("/api/" not in url for url in requests)
     finally:
         page.close()
+
+
+def test_local_candidate_verification_with_public_vector(browser, local_url):
+    """Verify the independently generated public lab vector in the local workbench."""
+    assert shutil.which("tshark"), "Install TShark before running the browser tests"
+    capture = ROOT / "fixtures/public/wpa2-psk-ccmp-public-lab.pcapng"
+    metadata = json.loads(capture.with_suffix(".json").read_text(encoding="utf-8"))
+    correct = metadata["parameters"]["passphrase"]
+    wrong = metadata["parameters"]["wrong_passphrase"]
+    page = browser.new_page(accept_downloads=True)
+    try:
+        page.goto(local_url)
+        page.locator('input[type="file"]').set_input_files(capture)
+        expect(page.get_by_role("button", name="第 7 帧 M4", exact=True)).to_be_visible(
+            timeout=20_000
+        )
+        panel = page.get_by_role("region", name="候选验证")
+        expect(panel).to_contain_text("可以验证")
+
+        panel.get_by_role("button", name="候选列表").click()
+        panel.get_by_role("textbox", name="候选列表").fill(f"{correct}\n{wrong}")
+        panel.get_by_role("button", name="开始验证").click()
+        rows = panel.get_by_role("list", name="逐候选结果").get_by_role("listitem")
+        expect(rows).to_have_count(2, timeout=20_000)
+        expect(rows.nth(0).locator(".candidate-status")).to_have_text("匹配")
+        expect(rows.nth(1).locator(".candidate-status")).to_have_text("未匹配")
+        expect(rows.nth(0)).to_contain_text("候选与客户端发出的第 5、7 帧 MIC 匹配。")
+        expect(rows.nth(0)).to_contain_text("候选与 AP 发出的第 6 帧 MIC 匹配。")
+        expect(rows.nth(1)).to_contain_text("M3（AP）#6 未匹配")
+
+        panel.get_by_role("button", name="单个候选").click()
+        panel.get_by_role("textbox", name="候选口令").fill(wrong)
+        panel.get_by_role("button", name="开始验证").click()
+        expect(panel).to_contain_text(
+            "本次测试的候选均未匹配所选报文。该结果不评价其他候选，也不证明口令安全。",
+            timeout=20_000,
+        )
+        assert correct not in page.url and wrong not in page.url
+        stored = page.evaluate("JSON.stringify([{...localStorage}, {...sessionStorage}])")
+        assert correct not in stored and wrong not in stored
+
+        page.get_by_role("button", name="导出报告").click()
+        with page.expect_download() as downloaded:
+            page.get_by_role("button", name="下载 JSON").click()
+        report_text = Path(downloaded.value.path()).read_text(encoding="utf-8")
+        with page.expect_download() as downloaded_markdown:
+            page.get_by_role("button", name="下载 Markdown").click()
+        markdown = Path(downloaded_markdown.value.path()).read_text(encoding="utf-8")
+        for exported in (report_text, markdown):
+            assert correct not in exported and wrong not in exported
+            assert metadata["parameters"]["ssid"] not in exported
+        verification = json.loads(report_text)["attempts"][0]["verification"]
+        assert verification["performed"] is True
+        assert verification["outcome"] == "matched"
+        assert verification["matched_frames"] == [
+            {"frame_number": 5, "side": "client"},
+            {"frame_number": 6, "side": "ap"},
+            {"frame_number": 7, "side": "client"},
+        ]
+        assert "- 有候选与 AP 发出的第 6 帧 MIC 匹配。" in markdown
+
+        page.keyboard.press("Escape")
+        page.get_by_role("button", name="删除抓包").click()
+        page.get_by_role("button", name="确认删除").click()
+        expect(panel).to_have_count(0)
+        expect(page.get_by_text(correct)).to_have_count(0)
+    finally:
+        page.close()
