@@ -11,13 +11,20 @@ AirHandshake is a local-first Wi-Fi handshake visualizer for learning from your 
 
 ## Run on your computer
 
-Install Python 3.11 or later, uv, Node.js 22.12 or later with npm, and Wireshark with TShark. On Linux, use your distribution’s `tshark` package. On Windows, select TShark when installing Wireshark. The app checks `PATH` and standard Windows and macOS installation locations. For a custom installation, set `AIRHANDSHAKE_TSHARK` to the full executable path before starting the app. [Install uv](https://docs.astral.sh/uv/getting-started/installation/) · [Download Wireshark](https://www.wireshark.org/download.html)
+Install Python 3.11 or later and TShark. Use a current Wireshark release. The minimum recommended versions are **4.4.20** on the 4.4 branch and **4.6.10** on the 4.6 branch. On Linux, update through your distribution or the Wireshark stable repository. On Windows, select TShark in the current Wireshark installer. On macOS, update the app bundle or the Homebrew `wireshark` package. [Download Wireshark](https://www.wireshark.org/download.html) · [Wireshark security advisories](https://www.wireshark.org/security/)
 
-```powershell
-$env:AIRHANDSHAKE_TSHARK = "$env:ProgramFiles\Wireshark\tshark.exe"
+### Install from a wheel
+
+Install the `.whl` built for this project in your Python environment. It includes the local workbench assets and needs only Python and TShark at runtime.
+
+```sh
+python -m pip install path/to/airhandshake-0.1.0-py3-none-any.whl
+python -m airhandshake
 ```
 
-Run these commands from the repository root in PowerShell or your shell.
+### Run or build from source
+
+Install uv and Node.js 22.12 or later with npm. Run these commands from the repository root. [Install uv](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```sh
 uv sync --locked --dev
@@ -26,7 +33,9 @@ npm run build:local --prefix apps/web
 uv run airhandshake
 ```
 
-The launcher opens the workbench in your browser at `127.0.0.1:8765`. Import an uncompressed `.pcap` or `.pcapng` file of up to 50 MiB, or open one of the included synthetic examples. After setup, local capture analysis works offline. If you refresh the browser and lose your session, restart AirHandshake to open a new one.
+To produce an installable wheel, run `uv build` after building the local frontend. The wheel appears in `dist/`.
+
+The launcher opens the workbench at `127.0.0.1:8765` or an available loopback port if the default is busy. Import an uncompressed `.pcap` or `.pcapng` of up to 50 MiB, or open a synthetic example. After setup, local capture analysis works offline. If you refresh the page and lose your session, restart AirHandshake to open a new one.
 
 ## Explore the workbench
 
@@ -36,13 +45,29 @@ The launcher opens the workbench in your browser at `127.0.0.1:8765`. Import an 
 
 | Capture or protocol | Analysis |
 | --- | --- |
-| Uncompressed pcap / pcapng with IEEE 802.11 or Radiotap | Wireless management and EAPOL observations |
+| Uncompressed pcap / pcapng with IEEE 802.11, Radiotap, PPI, or Prism | Wireless management and EAPOL observations |
 | Traditional WPA2-Personal with CCMP-128 and Key Descriptor Version 2 | Evidence-based M1–M4 classification and attempt reconstruction |
 | Partial, retried, or interleaved observations | Explicit gaps, retry markers, and ambiguous associations |
 | Group key exchanges and unsupported or unconfirmed profiles | Scope and evidence details where available |
 | Ethernet-only EAPOL, compressed captures, or unsupported link types | Wireless analysis unavailable |
 
 The app observes saved packets. The MIC lesson uses fixed synthetic outcomes. Seeing all four messages establishes capture completeness for the attempt. The connection outcome can still be unknown.
+
+## Record a handshake in your own lab
+
+1. In Wireshark, enable monitor mode on a supported wireless adapter and start a passive capture on the channel used by your own lab access point.
+2. Use the normal Wi-Fi controls on a device you own to reconnect it to that access point.
+3. Stop the capture and save it as `.pcapng`. The `eapol` display filter in Wireshark helps locate handshake observations. Import the saved capture into AirHandshake and compare the frame numbers.
+
+## Troubleshooting
+
+| Problem | What to check |
+| --- | --- |
+| The local workbench is missing | Use a wheel with bundled assets or run `npm ci --prefix apps/web` and `npm run build:local --prefix apps/web` for a source checkout. |
+| TShark is missing | The app checks `PATH` and standard Windows and macOS locations. Set `AIRHANDSHAKE_TSHARK` to the full executable path for a custom installation. |
+| The app warns about an older TShark version | Update Wireshark or TShark using the relevant installer or package manager. A distribution may backport fixes without changing the upstream version reported by TShark. |
+| The requested port is busy | Omitting `--port` allows the launcher to choose an available port. Use `python -m airhandshake --port 8766` to choose another port explicitly. |
+| A handshake has missing, repeated, or unexpected messages | Open **常见疑问** in the workbench alongside the frame evidence. |
 
 ## Static demo
 
@@ -62,7 +87,14 @@ The **Verify and build AirHandshake** workflow uploads an `airhandshake-demo` ar
 - [Testing and platform status](docs/TESTING.md)
 - [Protocol and evidence semantics](docs/PROTOCOL.md)
 - [Data lifecycle and report contents](docs/PRIVACY.md)
+- [API changes](docs/API_CHANGES.md)
+- [Audit decisions](docs/DECISIONS.md)
+- [Changelog](CHANGELOG.md)
 - [Contribution guide](CONTRIBUTING.md)
-- [Original design specification](AirHandshake_Project_Design_zh-CN.md)
+- [Design specification and implementation status](docs/DESIGN.zh-CN.md)
 
 AirHandshake is an independent learning project for reviewing lab captures. Course and certification names in the design describe its learning context.
+
+## License
+
+AirHandshake is available under the MIT License. [License text](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.txt)

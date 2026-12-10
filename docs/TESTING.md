@@ -2,23 +2,39 @@
 
 ## Run the checks
 
-Install the local dependencies, put `tshark` on `PATH`, and run these commands from the repository root. [Local setup](../README.md#run-on-your-computer)
+Install the local dependencies and TShark. Run the following from the repository root in a POSIX shell. In PowerShell, use `$env:AIRHANDSHAKE_REQUIRE_TSHARK = "1"` before running the pytest commands. On Windows, leave TShark off `PATH` for a discovery check. [Local setup](../README.md#run-on-your-computer)
 
 ```sh
 uv sync --locked --dev
 uv run ruff check backend e2e scripts
-uv run pytest
+AIRHANDSHAKE_REQUIRE_TSHARK=1 uv run pytest
 npm ci --prefix apps/web
 npm test --prefix apps/web
 npm run build:local --prefix apps/web
 npm run build:demo --prefix apps/web -- --outDir dist-demo
 uv run playwright install chromium
-uv run pytest e2e -q
+AIRHANDSHAKE_REQUIRE_TSHARK=1 uv run pytest e2e
 ```
 
 The browser suite uses the local build in `apps/web/dist` and the demo build in `apps/web/dist-demo`. You can point the runner at an installed Chromium by setting `AIRHANDSHAKE_CHROMIUM` to the executable path.
 
-To export the authenticated API schema and the local public report schema from their Python models, run `uv run python scripts/export_schemas.py <output-directory>`.
+The browserless platform smoke uses `--no-browser --launch-url-file` and exercises startup, system status, a real TShark parse, an authenticated report download, and deletion through HTTP. The request carries a filename with Chinese text, spaces and punctuation. The workspace path also includes Chinese text and spaces. [Platform smoke test](../backend/tests/test_platform_smoke.py)
+
+The CI backend matrix targets Python 3.11, 3.12 and 3.13 on Ubuntu, and Python 3.12 on Windows and macOS. Ubuntu obtains TShark from the Wireshark stable PPA. Each platform job prints the installed version before running the backend suite.
+
+Regenerate the API, report and frontend contracts together. [Schema commands](API_CHANGES.md#regenerate-contracts)
+
+## Verify an installed wheel
+
+Build the local frontend first and then run `uv build`. Install the resulting wheel in a fresh virtual environment and invoke the smoke script using that environment’s interpreter and Python’s isolated mode.
+
+```sh
+uv venv /tmp/airhandshake-wheel-test
+uv pip install --python /tmp/airhandshake-wheel-test/bin/python dist/*.whl
+/tmp/airhandshake-wheel-test/bin/python -I scripts/smoke_wheel.py
+```
+
+The wheel smoke exercises the installed launcher in a temporary working directory and checks the homepage and its bundled JavaScript, CSS, fonts and license notices. The missing-asset build and fresh installation were both exercised on Linux for B5. [Wheel smoke runner](../scripts/smoke_wheel.py)
 
 ## Reproduce a capture fixture
 
@@ -49,7 +65,7 @@ tshark -n -r /tmp/airhandshake-example.pcap -Y eapol -T fields \
 
 We compared two fresh processes on Linux 6.18.64 x86_64, AMD EPYC 9V74, Python 3.12 and TShark 4.4.19. Each uploaded the same 5,400,881-byte pcap generated with `make_busy_capture(path, "protected", 50000)`. The capture has three management frames, 50,000 synthetic protected-data records, and a late four-message exchange. Both runs used the real TShark parser through FastAPI `TestClient`. We timed startup, upload, analysis and SQLite indexing, and measured `index.sqlite3` before deleting the temporary session. [Fixture generator](../backend/tests/capture_fixture.py)
 
-| Metric | Baseline `3e8105a` | Local A1/A2/B3 benchmark snapshot `8308999` |
+| Metric | Baseline `3e8105a` | After A1, A2 and B3 |
 | --- | ---: | ---: |
 | Processed frames | 50,000 | 50,007 |
 | Retained evidence | 50,000 | 8 |
@@ -70,13 +86,41 @@ Separate A1 regression fixtures with 60,000 synthetic protected records and 260,
 
 On the Debian 13 development environment with an AMD EPYC 9V74 CPU, Python 3.12.14 and TShark 4.4.19, the parser and domain analysis took **3.35 s** for a 2,800,928-byte pcapng fixture. The fixture uses 25,000 copies of the default beacon followed by the other six frames in the complete sample. The run scanned 25,006 frames and found four EAPOL events in one complete attempt. Linux `getrusage` reported peak RSS of 147.1 MiB for Python and 155.7 MiB for the largest reaped TShark child. These are per-process peaks. The time covers capability probing, capture parsing and attempt reconstruction.
 
+## Linux verification for this audit
+
+On Debian 13, all 96 backend tests passed with real TShark 4.4.19 under each of CPython 3.11.18, 3.12.14 and 3.13.5. The locked Python and npm installs, Ruff, all 25 frontend tests, both production builds, `actionlint`, and regeneration of both JSON schemas and frontend types passed. A fresh wheel installation served the homepage, JavaScript, CSS and fonts.
+
+The standard `uv run playwright install chromium` command returned HTTP 403 when downloading the pinned Chrome for Testing 159.0.8154.6 (Playwright revision 1255). The published environment network policy also blocked the official Microsoft image layer. The subsequent default browser run reported four setup errors because its headless shell was missing. A separate run with `AIRHANDSHAKE_CHROMIUM=/usr/bin/chromium` and `AIRHANDSHAKE_REQUIRE_TSHARK=1 uv run pytest e2e` passed all four cases on system Chromium 156.0.8078.79. It covered pcap/pcapng import through report download and deletion, and the isolated static demo at desktop and mobile widths.
+
 ## Platform status
 
 | Platform | Verification status |
 | --- | --- |
-| Debian 13, Python 3.12.14, Node.js 24.22.3, TShark 4.4.19 | 43 backend, four Vitest, and four Chromium checks passed. The browser checks covered pcap and pcapng import through report download and deletion, plus the isolated static demo at desktop and mobile widths. Both Vite builds and the workflow syntax check passed. |
-| Windows 11 x64 | Native install and cancellation verification pending. |
-| macOS on Apple Silicon | Native install and cancellation verification pending. |
-| Real wireless hardware | Validation with a private hardware capture pending. |
+| Debian 13 x86_64 | CPython 3.11.18, 3.12.14 and 3.13.5 passed the full backend suite. The system Chromium end-to-end run passed. The pinned browser download remains blocked as described above. |
+| Windows 11 x64 | **未验证** on physical Windows hardware. CI is configured to exercise TShark discovery and the browserless executable/API path. Windows default-browser handoff and antivirus behavior on actual hardware require the manual checklist. |
+| macOS on Apple Silicon | **未验证** on physical macOS hardware. CI is configured to exercise TShark and the browserless executable/API path. Default-browser handoff on physical Apple Silicon requires the manual checklist. |
+| Real wireless hardware | **未验证** here. No private hardware capture was available in the development environment. |
 
 Protocol, parser, API and browser checks use synthetic samples. MIC acceptance is limited to the fixed lesson on client-side and AP-side evidence. The design cases for executable candidate verification are outside this implementation’s scope.
+
+## Windows 11 and macOS manual checklist
+
+Run separately on Windows 11 x64 and macOS on Apple Silicon. Record the OS build, architecture, Python version, TShark version and package source. Use the packaged wheel for one run and keep the capture private.
+
+- [ ] Start AirHandshake normally from a user directory with Chinese characters and spaces. On Windows, install Wireshark to its default location and verify discovery with TShark absent from `PATH`.
+- [ ] Verify the default browser opens the authenticated workbench, the fragment disappears after startup, and a fresh launch works after closing the page. This step covers the real default-browser handoff.
+- [ ] Import both pcap and pcapng, including a file with Chinese characters, spaces, a single quote, and a literal `$()` in its name. Select frames and compare evidence with Wireshark.
+- [ ] Cancel while a longer capture is parsing. Verify the stopped job, the TShark process exit, and removal of the temporary upload. Test deletion and restart after a transient file lock on Windows.
+- [ ] Export Markdown and JSON, verify the selected attempt and public aliases, and delete the capture. Open all three synthetic demos and the fixed MIC lesson after testing local mode.
+- [ ] Hold the default port open, launch without `--port`, and verify the fallback URL works. Repeat with an explicit occupied port and check the short error message.
+
+## Private hardware capture plan
+
+Use a separate capture per scenario on your own lab AP. Compare the Wireshark `eapol` display-filter results with AirHandshake frame by frame. Record frame numbers, roles, retransmission markers, gaps and any follow-up observation. Compare each station’s frame sequence independently.
+
+1. Reconnect one client using its normal stored Wi-Fi settings and look for a complete M1–M4 attempt.
+2. Enter an incorrect password once through that device’s normal Wi-Fi settings. Record the observed sequence and missing stages without using frame completeness to diagnose the password.
+3. Reconnect two owned devices around the same time and compare their separate attempt lists.
+4. Disconnect and reconnect one device through its normal Wi-Fi settings. Verify the observed disconnect and new attempt stay distinct.
+
+Use synthetic inputs for shared reproductions and report only anonymous observations from physical captures. [Public report contents](PRIVACY.md)

@@ -11,13 +11,20 @@ AirHandshake 是一个本机 Wi-Fi 握手可视化工具。导入自己实验环
 
 ## 本机启动
 
-安装 Python 3.11 或更新版本、uv、含 npm 的 Node.js 22.12 或更新版本，以及 Wireshark 中的 TShark。Linux 可使用发行版的 `tshark` 软件包。Windows 安装 Wireshark 时请选中 TShark。应用会检查 `PATH` 以及 Windows 和 macOS 的标准安装位置。自定义安装时，可在启动前将 `AIRHANDSHAKE_TSHARK` 设置为可执行文件的完整路径。[安装 uv](https://docs.astral.sh/uv/getting-started/installation/) · [下载 Wireshark](https://www.wireshark.org/download.html)
+安装 Python 3.11 或更新版本以及 TShark。建议使用当前 Wireshark 稳定版。4.4 分支至少使用 **4.4.20**，4.6 分支至少使用 **4.6.10**。Linux 可通过发行版或 Wireshark 稳定版仓库更新，Windows 可在最新版安装程序中选中 TShark，macOS 可更新应用包或 Homebrew 的 `wireshark` 软件包。[下载 Wireshark](https://www.wireshark.org/download.html) · [Wireshark 安全公告](https://www.wireshark.org/security/)
 
-```powershell
-$env:AIRHANDSHAKE_TSHARK = "$env:ProgramFiles\Wireshark\tshark.exe"
+### 从 wheel 安装
+
+将项目构建的 `.whl` 安装到 Python 环境。wheel 已包含工作台静态资源，运行时只需 Python 和 TShark。
+
+```sh
+python -m pip install path/to/airhandshake-0.1.0-py3-none-any.whl
+python -m airhandshake
 ```
 
-在仓库根目录执行以下命令。
+### 从源码启动或构建
+
+安装 uv 和含 npm 的 Node.js 22.12 或更新版本，在仓库根目录运行以下命令。[安装 uv](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```sh
 uv sync --locked --dev
@@ -26,7 +33,9 @@ npm run build:local --prefix apps/web
 uv run airhandshake
 ```
 
-启动器会在浏览器中打开 `127.0.0.1:8765` 的本机工作台。可导入不超过 50 MiB 的未压缩 `.pcap` 或 `.pcapng` 文件，也可直接打开合成示例。依赖安装完成后，本机分析可以离线运行。刷新页面导致会话失效时，重启 AirHandshake 即可打开新会话。
+需要生成可安装的 wheel 时，构建本机前端后运行 `uv build`，文件位于 `dist/`。
+
+启动器默认在 `127.0.0.1:8765` 打开工作台，默认端口被占用时会改用空闲的本机端口。可导入不超过 50 MiB 的未压缩 `.pcap` 或 `.pcapng` 文件，也可直接打开合成示例。依赖安装完成后，本机分析可以离线运行。刷新页面导致会话失效时，重启 AirHandshake 即可打开新会话。
 
 ## 使用工作台
 
@@ -36,13 +45,29 @@ uv run airhandshake
 
 | 输入或协议 | 分析范围 |
 | --- | --- |
-| IEEE 802.11 / Radiotap 封装的未压缩 pcap / pcapng | 无线管理帧及 EAPOL 观察 |
+| IEEE 802.11、Radiotap、PPI 或 Prism 封装的未压缩 pcap / pcapng | 无线管理帧及 EAPOL 观察 |
 | 传统 WPA2-Personal / CCMP-128 / Key Descriptor Version 2 | 依据捕获证据识别 M1–M4 并重建尝试 |
 | 部分捕获、重传、多客户端交错 | 保留缺失步骤、重传与关联歧义 |
 | 组密钥交换或未确认、超出范围的协商模式 | 尽可能展示已有证据及分析限制 |
 | 纯 Ethernet EAPOL、压缩抓包或超出范围的链路类型 | 无法进行无线会话分析 |
 
 本机工作台分析已保存的抓包。MIC 教学使用固定的合成轨迹。观察到同一尝试的四条消息只说明捕获包含这四个阶段，连接结果仍可能未知。
+
+## 在自己的实验网络记录握手
+
+1. 在 Wireshark 中为支持的无线网卡开启监听模式，在自有实验 AP 所在信道开始被动抓包。
+2. 在自己的客户端设备上用系统 Wi-Fi 设置重新连接该 AP。
+3. 停止抓包并保存为 `.pcapng`。用 Wireshark 的 `eapol` 显示过滤器定位握手帧，再导入 AirHandshake 对照原始帧号。
+
+## 故障排查
+
+| 现象 | 处理方法 |
+| --- | --- |
+| 工作台静态文件缺失 | 使用包含工作台的 wheel，或在源码目录运行 `npm ci --prefix apps/web` 和 `npm run build:local --prefix apps/web`。 |
+| 找不到 TShark | 应用会检查 `PATH` 和 Windows、macOS 的标准安装位置。自定义安装可将 `AIRHANDSHAKE_TSHARK` 设为可执行文件的完整路径。 |
+| 出现旧版 TShark 提示 | 用安装程序或包管理器更新 Wireshark / TShark。发行版可能回移安全补丁，TShark 报告的上游版本号不一定随之变化。 |
+| 端口被占用 | 省略 `--port` 可由启动器选择空闲端口，也可用 `python -m airhandshake --port 8766` 显式指定其他端口。 |
+| 对缺包、重传或消息分类有疑问 | 在工作台打开 **常见疑问**，结合原始帧证据查看。 |
 
 ## 静态演示
 
@@ -62,7 +87,14 @@ npm run dev --prefix apps/web
 - [测试与平台状态](docs/TESTING.md)
 - [协议与证据](docs/PROTOCOL.md)
 - [数据生命周期与公开报告](docs/PRIVACY.md)
+- [API 变更](docs/API_CHANGES.md)
+- [审计取舍](docs/DECISIONS.md)
+- [变更记录](CHANGELOG.md)
 - [贡献指南](CONTRIBUTING.md)
-- [原始项目设计](AirHandshake_Project_Design_zh-CN.md)
+- [设计与实现状态](docs/DESIGN.zh-CN.md)
 
 AirHandshake 是独立课外学习项目。设计中提到的课程和认证仅用于说明学习背景。
+
+## 许可证
+
+AirHandshake 使用 MIT 许可证。[许可证正文](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.txt)

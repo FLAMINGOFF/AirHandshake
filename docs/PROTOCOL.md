@@ -13,6 +13,10 @@ Inspect the evidence panel for actual fields and classification reasons. Pairwis
 
 Attempt attribution starts with the capture stream, BSSID and station. Response counters, nonce relationships, association boundaries, and the time window help constrain possible associations. Each supporting observation still points to its original frame. A gap represents an unobserved stage, and ambiguous attribution can leave several plausible attempts. Replay counters retain their decimal string representation so large values survive JSON round-trips.
 
+FCS failures, truncated frames, and malformed dissections remain visible as low-trust evidence. Only trusted observations can change session boundaries, the SSID, or the negotiated profile. AirHandshake can fill a missing SSID from a trustworthy management frame on the same stream and BSSID. The attempt data records whether the source follows the exchange and flags conflicting values as ambiguous.
+
+Radiotap and PPI can report a bad checksum through encapsulation metadata. For standard Prism headers the parser uses available WLAN checksum status from TShark. AirHandshake keeps original frame numbers across all four supported wireless link types.
+
 Seeing M1–M4 means the capture contains frames attributable to those roles. Repeated handshake frames can reflect retransmission, duplicate capture or state-machine retries. A later protected data frame or disconnect frame is another observation and cannot establish the AP’s state, DHCP success or internet connectivity on its own.
 
-The fixed synthetic MIC lesson illustrates that M2 supplies evidence about a station-generated message, while M3 supplies separate evidence about an AP-generated message. PMK, PTK and MIC are explained by their roles in key confirmation. The application provides no candidate verifier for imported captures. [Original design and references](../AirHandshake_Project_Design_zh-CN.md#21-参考资料与事实范围)
+The fixed synthetic MIC lesson illustrates that M2 supplies evidence about a station-generated message, while M3 supplies separate evidence about an AP-generated message. PMK, PTK and MIC are explained by their roles in key confirmation. The application provides no candidate verifier for imported captures. [Design and references](DESIGN.zh-CN.md#21-参考资料与事实范围)
