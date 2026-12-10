@@ -120,6 +120,9 @@ class PeerContext(BaseModel):
     ssid_hex: str | None
     ssid_source: SsidSource | None
     profile: NegotiatedProfile
+    ssid_source_frame_number: int | None = None
+    ssid_source_after_exchange: bool = False
+    ssid_ambiguous: bool = False
 
 
 class HandshakeEvent(BaseModel):

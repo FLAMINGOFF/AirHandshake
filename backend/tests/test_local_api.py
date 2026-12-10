@@ -8,7 +8,7 @@ from airhandshake.api import create_app, upload
 from airhandshake.jobs import MAX_TASKS
 from airhandshake.parser import ParseCancelled, ParseLimits, ParserCapabilities, probe_capabilities
 from airhandshake.reports import make_report, render_report
-from capture_fixture import AP, REPLAY, STA, make_busy_capture, make_capture
+from capture_fixture import AP, REPLAY, SSID, STA, _frames, _pcap, make_busy_capture, make_capture
 from fastapi.testclient import TestClient
 
 ORIGIN = "http://127.0.0.1:8765"
@@ -311,3 +311,35 @@ def test_report_regenerates_nested_text_from_public_fields():
     assert private not in markdown and private not in json_data
     assert "只观察到部分步骤" in markdown and "解析达到输出上限" in markdown
     assert json.loads(json_data)["attempts"][0]["findings"][0]["evidence_frame_numbers"] == [42]
+
+
+def test_late_ssid_metadata_and_user_context_replacement(client, tmp_path):
+    require_tshark()
+
+    frames = _frames("complete", SSID, False)
+    path = tmp_path / "ssid-after-exchange.pcap"
+    _pcap(path, frames[3:] + frames[:1], 105)
+    response = send_file(client, path)
+    assert response.status_code == 202, response.text
+    receipt = response.json()
+    assert poll(client, receipt["job_id"])["state"] == "ready"
+    attempts = client.get(f"/api/v1/captures/{receipt['capture_id']}/attempts", headers=READ)
+    (attempt,) = attempts.json()["items"]
+    peer = attempt["peer_context"]
+    assert peer["ssid_hex"] == SSID.hex()
+    assert peer["ssid_source_frame_number"] == 5
+    assert peer["ssid_source_after_exchange"] is True
+    assert peer["ssid_ambiguous"] is False
+
+    updated = client.patch(
+        f"/api/v1/attempts/{attempt['attempt_id']}/context",
+        headers=WRITE,
+        json={"base_context_version": 1, "ssid_hex": b"test override".hex()},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["context_version"] == 2
+    peer = updated.json()["peer_context"]
+    assert peer["ssid_source"] == "user_supplied"
+    assert peer["ssid_source_frame_number"] is None
+    assert peer["ssid_source_after_exchange"] is False
+    assert peer["ssid_ambiguous"] is False

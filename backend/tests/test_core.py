@@ -398,3 +398,56 @@ def test_secure_client_reply_with_conflicting_key_data_and_ap_counter_is_ambiguo
     frames = [message(1, 1), message(2, 4, replay=COUNTER, key_data_length=0)]
     _, unclear = analyze(frames).attempts
     assert unclear.events[0].classification == "ambiguous"
+
+
+def ssid_observation(number: int, subtype: int, value: bytes, **changes) -> Frame:
+    base = Frame(
+        frame_number=number,
+        stream_key=STREAM,
+        bssid=AP,
+        ta=STA if subtype == 0 else AP,
+        ra=AP if subtype == 0 else "ff:ff:ff:ff:ff:ff",
+        subtype=subtype,
+        ssid=value,
+    )
+    return replace(base, **changes)
+
+
+@pytest.mark.parametrize(
+    ("subtype", "source"), [(8, "broadcast"), (5, "broadcast"), (0, "association_request")]
+)
+def test_late_ssid_source_backfills_an_earlier_exchange(subtype, source):
+    frames = [message(i, i) for i in range(1, 5)]
+    frames.append(ssid_observation(5, subtype, b"later lab"))
+    (attempt,) = analyze(frames).attempts
+    assert attempt.observation_status == "complete"
+    assert attempt.peer_context.ssid_display == "later lab"
+    assert attempt.peer_context.ssid_source == source
+    assert attempt.peer_context.ssid_source_frame_number == 5
+    assert attempt.peer_context.ssid_source_after_exchange is True
+    assert attempt.peer_context.ssid_ambiguous is False
+    finding = next(d for d in attempt.findings if d.rule_id == "SSID_SOURCE_AFTER_EXCHANGE")
+    assert [ref.frame_number for ref in finding.evidence_frame_refs] == [5]
+
+
+def test_conflicting_ssids_stay_unresolved_on_the_same_capture_stream():
+    frames = [message(i, i) for i in range(1, 5)]
+    frames += [ssid_observation(5, 8, b"first lab"), ssid_observation(6, 5, b"second lab")]
+    (attempt,) = analyze(frames).attempts
+    assert attempt.observation_status == "complete"
+    assert attempt.peer_context.ssid_display is None
+    assert attempt.peer_context.ssid_ambiguous is True
+    finding = next(d for d in attempt.findings if d.rule_id == "SSID_OBSERVATION_AMBIGUOUS")
+    assert [ref.frame_number for ref in finding.evidence_frame_refs] == [5, 6]
+
+
+def test_late_unreliable_or_other_stream_ssids_do_not_backfill():
+    frames = [message(i, i) for i in range(1, 5)]
+    frames += [
+        ssid_observation(5, 8, b"bad FCS", fcs_status=0),
+        ssid_observation(6, 8, b"other stream", stream_key="section:1/interface:0"),
+    ]
+    (attempt,) = analyze(frames).attempts
+    assert attempt.peer_context.ssid_display is None
+    assert attempt.peer_context.ssid_ambiguous is False
+    assert attempt.peer_context.ssid_source_frame_number is None

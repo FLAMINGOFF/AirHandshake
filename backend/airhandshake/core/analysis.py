@@ -45,7 +45,9 @@ def refs(capture_id: str, numbers: Iterable[int]) -> list[FrameRef]:
     return [FrameRef(capture_id=capture_id, frame_number=number) for number in numbers]
 
 
-def attempt_output(capture_id: str, attempt: Attempt) -> HandshakeAttempt:
+def attempt_output(
+    capture_id: str, attempt: Attempt, network_ssids: dict[bytes, Frame]
+) -> HandshakeAttempt:
     profile = attempt.profile()
     seen = {event.role for event in attempt.events if event.classification == "supported"}
     missing = [role for role in ORDER if role not in seen]
@@ -61,15 +63,38 @@ def attempt_output(capture_id: str, attempt: Attempt) -> HandshakeAttempt:
     elif not missing:
         status = "complete"
 
-    requested = attempt.association_request.ssid if attempt.association_request else None
-    broadcast = attempt.broadcast.ssid if attempt.broadcast else None
-    source: SsidSource = (
-        "association_request"
-        if ssid_label(requested) is not None or broadcast is None
-        else "broadcast"
-    )
-    ssid = requested if source == "association_request" else broadcast
+    ssid_ambiguous = len(network_ssids) > 1
+    source_frame = None if ssid_ambiguous else resolve_ssid(attempt, network_ssids)
+    ssid = source_frame.ssid if source_frame else None
     label = ssid_label(ssid)
+    source: SsidSource | None = None
+    source_number = None
+    if label and source_frame:
+        source = (
+            "association_request" if source_frame.subtype in ASSOCIATION_REQUESTS else "broadcast"
+        )
+        source_number = source_frame.frame_number
+    source_late = source_number is not None and source_number > attempt.events[-1].frame_number
+    findings = attempt_findings(capture_id, attempt, profile, missing, ambiguous, outside_scope)
+    if ssid_ambiguous:
+        findings.append(
+            Finding(
+                rule_id="SSID_OBSERVATION_AMBIGUOUS",
+                severity="warning",
+                summary="同一捕获流中，该 BSSID 对应多个不同的 SSID。",
+                evidence_frame_refs=refs(
+                    capture_id, [frame.frame_number for frame in network_ssids.values()]
+                ),
+            )
+        )
+    if source_late and source_number is not None:
+        findings.append(
+            Finding(
+                rule_id="SSID_SOURCE_AFTER_EXCHANGE",
+                summary="用于补全 SSID 的捕获证据出现在本次握手之后。",
+                evidence_frame_refs=refs(capture_id, [source_number]),
+            )
+        )
     return HandshakeAttempt(
         attempt_id=str(
             uuid5(NAMESPACE_URL, f"airhandshake:{capture_id}:{attempt.first.frame_number}")
@@ -80,14 +105,24 @@ def attempt_output(capture_id: str, attempt: Attempt) -> HandshakeAttempt:
             sta=attempt.sta,
             ssid_display=label,
             ssid_hex=ssid.hex() if ssid is not None else None,
-            ssid_source=source if label else None,
+            ssid_source=source,
             profile=profile,
+            ssid_source_frame_number=source_number,
+            ssid_source_after_exchange=source_late,
+            ssid_ambiguous=ssid_ambiguous,
         ),
         events=attempt.events,
         observation_status=status,
-        findings=attempt_findings(capture_id, attempt, profile, missing, ambiguous, outside_scope),
+        findings=findings,
         followup_observations=list(attempt.followups.values()),
     )
+
+
+def resolve_ssid(attempt: Attempt, network_ssids: dict[bytes, Frame]) -> Frame | None:
+    for context in (attempt.association_request, attempt.broadcast):
+        if context is not None and ssid_label(context.ssid) is not None:
+            return context
+    return next(iter(network_ssids.values()), attempt.broadcast or attempt.association_request)
 
 
 def attempt_findings(
@@ -237,6 +272,7 @@ def analyse_frames(
     if window_seconds <= 0:
         raise ValueError("window_seconds must be positive")
     networks: dict[tuple[str, str], Frame] = {}
+    observed_ssids: dict[tuple[str, str], dict[bytes, Frame]] = {}
     peers: dict[tuple[str, str, str], Peer] = {}
     raw_attempts: list[Attempt] = []
     evidence: list[FrameEvidence] = []
@@ -281,6 +317,23 @@ def analyse_frames(
             if key not in networks or ssid_label(frame.ssid) is not None:
                 networks[key] = frame
         identity = identify_peer(frame)
+        if (
+            frame.bssid
+            and frame.ssid
+            and any(frame.ssid)
+            and (
+                subtype in BEACONS
+                or (
+                    subtype in ASSOCIATION_REQUESTS
+                    and identity is not None
+                    and identity[1] == "sta_to_ap"
+                )
+            )
+        ):
+            observations = observed_ssids.setdefault((frame.stream_key, frame.bssid), {})
+            # Two distinct values suffice for a diagnostic and bound every attempt's evidence.
+            if len(observations) < 2:
+                observations.setdefault(frame.ssid, frame)
         if identity is None or not frame.bssid:
             if frame.eapol_type is not None or frame.key_info is not None:
                 unsupported_eapol.append(frame.frame_number)
@@ -333,7 +386,14 @@ def analyse_frames(
     for attempt in raw_attempts:
         if cancelled is not None and cancelled.is_set():
             raise InterruptedError
-        attempts.append(attempt_output(capture_id, attempt))
+        network_key = attempt.first.stream_key, attempt.ap
+        attempts.append(
+            attempt_output(
+                capture_id,
+                attempt,
+                {} if attempt.first.integrity_limited else observed_ssids.get(network_key, {}),
+            )
+        )
     return Analysis(
         attempts=attempts,
         findings=findings,

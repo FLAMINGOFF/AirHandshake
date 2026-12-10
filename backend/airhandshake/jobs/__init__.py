@@ -381,6 +381,9 @@ class JobManager:
                 ssid_hex=supplied.hex(),
                 ssid_display="".join(c if c.isprintable() else "�" for c in display),
                 ssid_source="user_supplied",
+                ssid_source_frame_number=None,
+                ssid_source_after_exchange=False,
+                ssid_ambiguous=False,
             )
             self.index.update_attempt(attempt)
             return attempt

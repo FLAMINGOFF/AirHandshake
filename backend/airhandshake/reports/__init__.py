@@ -20,6 +20,8 @@ _PUBLIC_FINDINGS = {
     "DISCONNECT_FRAME_OBSERVED": "观察到断开认证或解除关联帧。",
     "PROFILE_UNSUPPORTED": "本次交换的安全配置超出产品的完整解释范围。",
     "PROFILE_UNCONFIRMED": "捕获中用于确认会话协商配置的证据有限。",
+    "SSID_OBSERVATION_AMBIGUOUS": "同一捕获流中的网络名称证据存在歧义。",
+    "SSID_SOURCE_AFTER_EXCHANGE": "用于补全网络名称的证据出现在本次握手之后。",
     "PARSER_DATA_LIMITED": "输入或解析限制缩小了可分析的范围。",
     "WIRELESS_CONTEXT_UNSUPPORTED": "该捕获流缺少可以重建无线尝试的链路上下文。",
     "CAPTURE_CLOCK_LIMITED": "观察到捕获时钟限制，帧按原始记录顺序呈现。",
