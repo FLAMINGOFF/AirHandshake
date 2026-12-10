@@ -451,3 +451,12 @@ def test_late_unreliable_or_other_stream_ssids_do_not_backfill():
     assert attempt.peer_context.ssid_display is None
     assert attempt.peer_context.ssid_ambiguous is False
     assert attempt.peer_context.ssid_source_frame_number is None
+
+
+def test_derived_mic_display_flag_does_not_override_frame_integrity():
+    first = message(1, 1)
+    (supported,) = analyze([first, message(2, 2, mic_present=False)]).attempts
+    assert supported.events[-1].role == "M2"
+    assert supported.events[-1].classification == "supported"
+    limited = analyze([first, message(2, 2, mic_present=True, truncated=True)]).attempts
+    assert limited[-1].events[-1].classification == "ambiguous"

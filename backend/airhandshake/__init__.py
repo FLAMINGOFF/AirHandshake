@@ -1,5 +1,8 @@
 """AirHandshake wireless capture analysis."""
 
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 
-__version__ = version("airhandshake")
+try:
+    __version__ = version("airhandshake")
+except PackageNotFoundError:
+    __version__ = "0+unknown"

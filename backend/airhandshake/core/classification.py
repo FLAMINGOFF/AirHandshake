@@ -112,9 +112,6 @@ def classify(
     if role in {"M1", "M2", "M3"} and frame.nonce_fingerprint is None:
         reasons.append("缺少该阶段预期出现的非零 nonce。")
         return role, "ambiguous", reasons
-    if role != "M1" and frame.mic_present is False:
-        reasons.append("MIC 标志已置位，但捕获未提供完整的 MIC 字段。")
-        return role, "ambiguous", reasons
     if frame.descriptor_type is None:
         reasons.append("缺少 Key Descriptor Type。")
         return role, "ambiguous", reasons
