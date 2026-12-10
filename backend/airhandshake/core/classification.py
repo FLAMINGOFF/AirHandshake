@@ -12,13 +12,12 @@ ERROR = 0x0400
 REQUEST = 0x0800
 ENCRYPTED = 0x1000
 MESSAGE_FLAGS = INSTALL | ACK | MIC | SECURE | ENCRYPTED
+KeyClassification = tuple[Role, Classification, list[str]]
 
 _PATTERNS: dict[tuple[Direction, int], Role] = {
-    ("ap_to_sta", ACK): "M1",
     ("sta_to_ap", MIC): "M2",
     ("ap_to_sta", INSTALL | ACK | MIC | SECURE): "M3",
     ("ap_to_sta", INSTALL | ACK | MIC | SECURE | ENCRYPTED): "M3",
-    ("sta_to_ap", MIC | SECURE): "M4",
 }
 
 
@@ -64,30 +63,46 @@ def identify_peer(frame: Frame) -> tuple[str, Direction] | None:
     return None
 
 
-def classify(frame: Frame, direction: Direction) -> tuple[Role, Classification, list[str]]:
+def classify(
+    frame: Frame, direction: Direction, matching_ap_roles: frozenset[Role] = frozenset()
+) -> KeyClassification:
     info = frame.key_info
-    if frame.integrity_limited:
-        guess = _PATTERNS.get((direction, info & MESSAGE_FLAGS)) if info is not None else None
-        return (
-            guess or "unknown",
-            "ambiguous",
-            ["捕获截断、解析错误或帧校验异常，字段完整性待复核。"],
-        )
+    limited = ["捕获截断、解析错误或帧校验异常，字段完整性待复核。"]
     if info is None:
-        return "unknown", "ambiguous", ["缺少可辨认的 Key Information 字段。"]
+        return (
+            "unknown",
+            "ambiguous",
+            limited if frame.integrity_limited else ["缺少可辨认的 Key Information 字段。"],
+        )
     if info & (ERROR | REQUEST):
+        if frame.integrity_limited:
+            return "unknown", "ambiguous", limited
         return "unknown", "unsupported", ["Key Request 或 Error 置位，属于独立消息类型。"]
     if not info & PAIRWISE_KEY:
+        if frame.integrity_limited:
+            return "group_key", "ambiguous", limited
         return "group_key", "unsupported", ["Key Type 为 0，属于组密钥消息。"]
 
-    role = _PATTERNS.get((direction, info & MESSAGE_FLAGS), "unknown")
+    flags = info & MESSAGE_FLAGS
+    if direction == "ap_to_sta" and flags & (ACK | MIC) == ACK:
+        role: Role = "M1"
+        reasons = ["AP 发送且 ACK 置位、MIC 未置位，符合 M1。"]
+    elif direction == "sta_to_ap" and flags == MIC | SECURE:
+        role, reasons = secure_reply(frame, matching_ap_roles)
+    else:
+        role = _PATTERNS.get((direction, flags), "unknown")
+        reasons = (
+            [f"方向及 ACK、MIC、Install、Secure 标志组合符合 {role}。"]
+            if role != "unknown"
+            else ["报文方向及 ACK、MIC、Install、Secure 标志尚不能唯一识别消息。"]
+        )
+    if frame.integrity_limited:
+        return role, "ambiguous", limited
     if role == "unknown":
-        reasons = ["报文方向及 ACK、MIC、Install、Secure 标志尚不能唯一识别消息。"]
         if frame.tshark_message is not None:
             reasons.append(f"TShark 提示该帧为 M{frame.tshark_message}。")
         return role, "ambiguous", reasons
 
-    reasons = [f"报文方向及 ACK、MIC、Install、Secure 标志组合符合 {role}。"]
     if frame.tshark_message is not None and role != f"M{frame.tshark_message}":
         reasons.append(f"TShark 的 M{frame.tshark_message} 提示与该组合冲突。")
         return role, "ambiguous", reasons
@@ -107,3 +122,18 @@ def classify(frame: Frame, direction: Direction) -> tuple[Role, Classification, 
         reasons.append("Key Descriptor Type 或 Version 超出首版 WPA2 分析范围。")
         return role, "unsupported", reasons
     return role, "supported", reasons
+
+
+def secure_reply(frame: Frame, matching_ap_roles: frozenset[Role]) -> tuple[Role, list[str]]:
+    length = frame.key_data_length
+    if length is not None and length >= 0:
+        role: Role = "M2" if length > 0 else "M4"
+        request = "M1" if role == "M2" else "M3"
+        if matching_ap_roles and request not in matching_ap_roles:
+            return "unknown", ["Key Data 长度与 Replay Counter 对应的 AP 消息冲突。"]
+        return role, [f"客户端 Secure 应答的 Key Data 长度为 {length}，符合 {role}。"]
+    if matching_ap_roles == {"M1"} and frame.nonce_fingerprint is not None:
+        return "M2", ["客户端应答含非零 nonce，Replay Counter 与前一条 M1 对应。"]
+    if matching_ap_roles == {"M3"}:
+        return "M4", ["客户端应答的 Replay Counter 与前一条 M3 对应。"]
+    return "unknown", ["缺少 Key Data 长度或可唯一对应的 AP 消息，无法区分 M2 与 M4。"]

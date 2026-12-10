@@ -39,7 +39,8 @@ def message(
         fragment=0,
         eapol_type=3,
         eapol_version=2,
-        eapol_length=95,
+        eapol_length=95 + {1: 0, 2: 22, 3: 16, 4: 0}[role],
+        key_data_length={1: 0, 2: 22, 3: 16, 4: 0}[role],
         descriptor_type=2,
         key_info=ROLES[role],
         replay_counter=str(replay if replay is not None else COUNTER + (5 if role >= 3 else 0)),
@@ -377,3 +378,23 @@ def test_invalid_key_frame_cannot_supply_profile_fields():
     assert attempt.peer_context.profile.descriptor_type is None
     assert attempt.peer_context.profile.evidence_frame_numbers == []
     assert result.frames[0].fields["descriptor_type"] == 2
+
+
+def test_secure_client_reply_uses_unique_ap_counter_when_key_data_length_is_unknown():
+    frames = [message(1, 1), message(2, 2, key_info=0x030A, key_data_length=None)]
+    (attempt,) = analyze(frames).attempts
+    assert [event.role for event in attempt.events] == ["M1", "M2"]
+    assert attempt.events[1].classification == "supported"
+
+
+def test_secure_client_reply_without_key_data_or_ap_counter_is_ambiguous():
+    secure = message(1, 2, key_info=0x030A, key_data_length=None, tshark_message=None)
+    (attempt,) = analyze([secure]).attempts
+    assert attempt.events[0].role == "unknown"
+    assert attempt.events[0].classification == "ambiguous"
+
+
+def test_secure_client_reply_with_conflicting_key_data_and_ap_counter_is_ambiguous():
+    frames = [message(1, 1), message(2, 4, replay=COUNTER, key_data_length=0)]
+    _, unclear = analyze(frames).attempts
+    assert unclear.events[0].classification == "ambiguous"

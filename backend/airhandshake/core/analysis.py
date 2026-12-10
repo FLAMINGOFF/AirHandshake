@@ -14,7 +14,7 @@ from .association import (
     selection,
     timestamp,
 )
-from .classification import classify, identify_peer
+from .classification import MIC, SECURE, classify, counter, identify_peer
 from .evidence import frame_evidence, ssid_label
 from .models import (
     Analysis,
@@ -29,6 +29,7 @@ from .models import (
     NegotiatedProfile,
     ObservationStatus,
     PeerContext,
+    Role,
     SsidSource,
 )
 
@@ -351,8 +352,23 @@ def associate(
     broadcast: Frame | None,
     window_seconds: int,
 ) -> Attempt | None:
-    role, classification, _ = classify(frame, direction)
     active = [] if frame.integrity_limited else peer.within_window(frame, window_seconds)
+    matching_ap_roles: frozenset[Role] = frozenset()
+    if (
+        direction == "sta_to_ap"
+        and frame.key_info is not None
+        and frame.key_info & (MIC | SECURE) == MIC | SECURE
+        and (replay := counter(frame)) is not None
+    ):
+        matching_ap_roles = frozenset(
+            role
+            for candidate in active
+            if candidate.matches_descriptor(frame)
+            for role in ("M1", "M3")
+            if (role, replay) in candidate.counter_frames
+        )
+    classified = classify(frame, direction, matching_ap_roles)
+    role, classification, _ = classified
     selected = selection(frame) if role == "M2" else None
     candidates = []
     if role in ORDER and classification != "ambiguous":
@@ -363,7 +379,7 @@ def associate(
                 candidates.append((attempt, match))
     if len(candidates) == 1 and not peer.overflow:
         attempt, match = candidates[0]
-        attempt.append(frame, role, direction, match)
+        attempt.append(frame, classified, direction, match)
         peer.last_seen_attempt = attempt
         return None
 
@@ -379,7 +395,7 @@ def associate(
         broadcast=None if frame.integrity_limited else broadcast,
         ambiguous=peer.overflow and role in ORDER,
     )
-    result.append(frame, role, direction, None, related)
+    result.append(frame, classified, direction, None, related)
     if result.message_latest:
         peer.track(result)
     return result

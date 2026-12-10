@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
-from .classification import classify, counter, counter_text, descriptor_version
+from .classification import KeyClassification, counter, counter_text, descriptor_version
 from .models import (
     Direction,
     FollowupKind,
@@ -102,12 +102,13 @@ class Attempt:
             evidence_frame_numbers=sorted(set(evidence)),
         )
 
+    def matches_descriptor(self, frame: Frame) -> bool:
+        return frame.descriptor_type == self.first.descriptor_type and descriptor_version(
+            frame
+        ) == descriptor_version(self.first)
+
     def matches(self, frame: Frame, role: Role) -> tuple[Frame, RetryKind | None] | None:
-        if (
-            not self.message_latest
-            or frame.descriptor_type != self.first.descriptor_type
-            or descriptor_version(frame) != descriptor_version(self.first)
-        ):
+        if not self.message_latest or not self.matches_descriptor(frame):
             return None
         replay = counter(frame)
         if replay is None:
@@ -154,12 +155,12 @@ class Attempt:
     def append(
         self,
         frame: Frame,
-        role: Role,
+        classified: KeyClassification,
         direction: Direction,
         match: tuple[Frame, RetryKind | None] | None,
         related: list[int] | None = None,
     ) -> None:
-        _, classification, reasons = classify(frame, direction)
+        role, classification, reasons = classified
         now = timestamp(frame)
         start = timestamp(self.first)
         previous, retry = match or (None, None)
