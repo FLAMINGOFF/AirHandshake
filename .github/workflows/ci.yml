@@ -78,6 +78,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - os: ubuntu-24.04
+            python: '3.11'
+          - os: ubuntu-24.04
+            python: '3.13'
           - os: windows-latest
             python: '3.12'
           - os: macos-latest
@@ -91,6 +95,13 @@ jobs:
         with:
           version: '0.13.9'
           enable-cache: true
+      - name: Install Linux TShark
+        if: runner.os == 'Linux'
+        run: |
+          sudo add-apt-repository --yes ppa:wireshark-dev/stable
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends tshark
+          tshark --version
       - name: Install Windows Wireshark and verify native discovery
         if: runner.os == 'Windows'
         shell: pwsh
