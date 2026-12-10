@@ -49,6 +49,11 @@ def _invalid_input() -> ServiceError:
     return ServiceError(422, "INVALID_INPUT", "请求内容不符合接口要求。")
 
 
+def _error(description: str) -> dict:
+    """Name error responses explicitly. Python 3.13 renamed some reason phrases FastAPI would use."""
+    return {"model": ApiError, "description": description}
+
+
 def _error_response(error: ServiceError) -> JSONResponse:
     return JSONResponse(error.payload, status_code=error.status)
 
@@ -135,7 +140,11 @@ def create_app(
         redoc_url=None,
         openapi_url=None,
         dependencies=[Depends(HTTPBearer(auto_error=False, scheme_name="LocalToken"))],
-        responses={401: {"model": ApiError}, 403: {"model": ApiError}, 422: {"model": ApiError}},
+        responses={
+            401: _error("Unauthorized"),
+            403: _error("Forbidden"),
+            422: _error("Unprocessable Content"),
+        },
     )
 
     @app.middleware("http")
@@ -262,7 +271,11 @@ def create_app(
         status_code=202,
         response_model=VerificationReceipt,
         openapi_extra=_json_schema(VerificationRequest),
-        responses={409: {"model": ApiError}, 413: {"model": ApiError}, 429: {"model": ApiError}},
+        responses={
+            409: _error("Conflict"),
+            413: _error("Content Too Large"),
+            429: _error("Too Many Requests"),
+        },
     )
     async def verification_job(request: Request, attempt_id: str):
         data = await _json_body(request, VerificationRequest, MAX_VERIFICATION_BODY)
@@ -276,7 +289,7 @@ def create_app(
     @app.get(
         f"{API_PREFIX}/verifications/{{verification_id}}",
         response_model=VerificationResult,
-        responses={404: {"model": ApiError}},
+        responses={404: _error("Not Found")},
     )
     def verification(request: Request, verification_id: str):
         return manager(request).verification(verification_id)

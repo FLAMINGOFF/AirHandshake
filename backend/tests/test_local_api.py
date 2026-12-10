@@ -1,3 +1,4 @@
+import http.client
 import json
 from pathlib import Path
 from threading import Event
@@ -405,3 +406,20 @@ def test_markdown_separates_attempt_notes_from_the_event_table():
     assert all(not lines[index - 1].startswith("|") for index in notes)
     assert "- 后续观察到受保护的数据帧（第 3 帧）。" in lines
     assert "- 候选验证：缺少验证材料。" in lines
+
+
+def test_openapi_descriptions_do_not_depend_on_the_python_version(monkeypatch):
+    """Python 3.13 renamed the 413 and 422 reason phrases; the committed contract must not move."""
+
+    def descriptions() -> dict[tuple[str, str, str], str]:
+        spec = create_app().openapi()
+        return {
+            (path, method, code): response["description"]
+            for path, operations in spec["paths"].items()
+            for method, operation in operations.items()
+            for code, response in operation["responses"].items()
+        }
+
+    current = descriptions()
+    monkeypatch.setattr(http.client, "responses", {code: "?" for code in http.client.responses})
+    assert descriptions() == current
