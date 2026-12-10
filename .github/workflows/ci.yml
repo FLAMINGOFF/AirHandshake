@@ -14,12 +14,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           version: '0.13.9'
           enable-cache: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: '24'
           cache: npm
@@ -52,14 +52,14 @@ jobs:
           uv run playwright install --with-deps chromium
           uv run pytest e2e
       - name: Save the verified static build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: airhandshake-demo
           path: apps/web/dist-demo
           if-no-files-found: error
       - name: Upload the Pages artifact
         if: github.ref == 'refs/heads/main' && (github.event.repository.has_pages || github.event_name == 'workflow_dispatch')
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5.0.0
         with:
           path: apps/web/dist-demo
 
@@ -78,4 +78,4 @@ jobs:
     steps:
       - name: Deploy the static demo to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5.0.1
