@@ -2,7 +2,7 @@ import { ArrowDown, ArrowRightLeft, ArrowUp, BookOpen, Check, ChevronRight, Circ
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SequenceGlyph } from "./Brand";
 import { connectionStages, demoMicTrace, demoSamples, learningCards, learningQuestions, protocolStages } from "./demo";
-import { directionLabels, formatRelative, observationLabels, profileLabels, retryLabels, roleLabels, steps, stopReasonLabel } from "./labels";
+import { directionLabels, formatRelative, observationLabels, profileLabels, retryLabels, roleLabels, steps, stopReasonLabel, syntheticMicTraceLabel } from "./labels";
 import { isHandshakeAttempt, missingSteps, pageRows, stepDirections, type Step } from "./timeline";
 import { localBuild } from "./providers";
 import type { Attempt, Capture, Event, Finding, FrameEvidence, ObservationStatus } from "./types";
@@ -464,6 +464,7 @@ export function Learning({ synthetic }: { synthetic: boolean }) {
           <ChevronRight size={14} className="disclosure-icon" />合成 MIC 教学轨迹
         </button>
         {mic && <div className="mic-traces">
+          <p>{syntheticMicTraceLabel}</p>
           {demoMicTrace.map((row) => <article key={row.example}>
             <strong>{row.example}</strong>
             <div className="mic-results">

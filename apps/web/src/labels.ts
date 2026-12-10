@@ -48,6 +48,7 @@ export const tsharkSecurityLabels: Record<TsharkSecurityStatus, string> = {
 };
 
 export const tsharkUpdateGuidance = "Windows 请更新 Wireshark。macOS 可运行 brew upgrade wireshark。Linux 请安装发行版提供的安全更新。";
+export const syntheticMicTraceLabel = "预先算好的演示轨迹（教学示意）。";
 
 /** Readable forms of the parser and job stop codes; unknown codes stay visible. */
 const stopReasonLabels: Record<string, string> = {
