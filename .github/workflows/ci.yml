@@ -46,6 +46,12 @@ jobs:
           npm test --prefix apps/web
           npm run build:local --prefix apps/web
           npm run build:demo --prefix apps/web -- --outDir dist-demo
+      - name: Install the wheel in a clean environment and open its workbench
+        run: |
+          uv build
+          uv venv "$RUNNER_TEMP/airhandshake-wheel" --python 3.12
+          uv pip install --python "$RUNNER_TEMP/airhandshake-wheel/bin/python" dist/*.whl
+          "$RUNNER_TEMP/airhandshake-wheel/bin/python" -I scripts/smoke_wheel.py
       - name: Test the local app and static demo
         env:
           AIRHANDSHAKE_REQUIRE_TSHARK: '1'

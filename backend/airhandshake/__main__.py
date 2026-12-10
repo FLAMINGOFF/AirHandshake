@@ -6,6 +6,7 @@ import os
 import secrets
 import tempfile
 import webbrowser
+from importlib.resources import files
 from pathlib import Path
 
 import uvicorn
@@ -26,6 +27,10 @@ def _port(value: str) -> int:
 
 
 def _web_directory() -> Path:
+    bundled = files("airhandshake").joinpath("web")
+    if isinstance(bundled, Path) and (bundled / "index.html").is_file():
+        return bundled
+
     source_root = Path(__file__).resolve().parents[2]
     candidate = source_root / "apps" / "web" / "dist"
     return candidate if candidate.is_dir() else Path.cwd() / "apps" / "web" / "dist"
