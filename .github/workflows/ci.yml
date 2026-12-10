@@ -1,0 +1,81 @@
+name: Verify and build AirHandshake
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.13.9'
+          enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install TShark
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends tshark
+          tshark --version
+      - name: Install locked dependencies
+        run: |
+          uv sync --locked --python 3.12
+          npm ci --prefix apps/web
+      - name: Check and test Python
+        env:
+          AIRHANDSHAKE_REQUIRE_TSHARK: '1'
+        run: |
+          uv run ruff check backend e2e scripts
+          uv run pytest
+          uv run python scripts/export_schemas.py "$RUNNER_TEMP/airhandshake-schemas"
+      - name: Test and build the workbench
+        run: |
+          npm test --prefix apps/web
+          npm run build:local --prefix apps/web
+          npm run build:demo --prefix apps/web -- --outDir dist-demo
+      - name: Test the local app and static demo
+        env:
+          AIRHANDSHAKE_REQUIRE_TSHARK: '1'
+        run: |
+          uv run playwright install --with-deps chromium
+          uv run pytest e2e
+      - name: Save the verified static build
+        uses: actions/upload-artifact@v4
+        with:
+          name: airhandshake-demo
+          path: apps/web/dist-demo
+          if-no-files-found: error
+      - name: Upload the Pages artifact
+        if: github.ref == 'refs/heads/main' && (github.event.repository.has_pages || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/web/dist-demo
+
+  pages:
+    if: github.ref == 'refs/heads/main' && (github.event.repository.has_pages || github.event_name == 'workflow_dispatch')
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy the static demo to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
