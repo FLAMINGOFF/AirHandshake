@@ -12,6 +12,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from sys import platform
 from time import monotonic
 
 from ..core.models import Frame
@@ -41,6 +42,7 @@ __all__ = [
 ]
 
 ALLOWED_DISSECTORS = "frame,radiotap,wlan_radio,wlan,llc,eapol,wlan_rsna_eapol,eth,vlan"
+MAC_APP_TSHARK = Path("/Applications/Wireshark.app/Contents/MacOS/tshark")
 
 
 @dataclass(frozen=True)
@@ -79,11 +81,14 @@ def _discover() -> Path | None:
     if configured:
         matches = [shutil.which(configured)]
     else:
-        matches = [shutil.which("tshark"), "/Applications/Wireshark.app/Contents/MacOS/tshark"]
-        for variable in ("ProgramFiles", "ProgramFiles(x86)"):
-            directory = os.environ.get(variable)
-            if directory:
-                matches.append(str(Path(directory, "Wireshark", "tshark.exe")))
+        matches = [shutil.which("tshark")]
+        if platform == "darwin":
+            matches.append(str(MAC_APP_TSHARK))
+        elif platform == "win32":
+            for variable in ("ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"):
+                directory = os.environ.get(variable)
+                if directory:
+                    matches.append(str(Path(directory, "Wireshark", "tshark.exe")))
     for match in matches:
         if match:
             path = Path(match)
@@ -116,7 +121,7 @@ def _probe(binary: Path, _modified_ns: int) -> tuple[ParserCapabilities, dict[st
         return ParserCapabilities(False, version, reason="无法检查本机 TShark 的解析能力。"), {}
     mapped = {key: field for key, field in FIELD_NAMES.items() if field.encode("ascii") in present}
     required = set(FIELD_NAMES) - OPTIONAL
-    if version is None or not required.issubset(mapped):
+    if not required.issubset(mapped):
         return ParserCapabilities(
             False, version, reason="本机 TShark 缺少必要的 802.11/EAPOL 字段。"
         ), {}

@@ -11,6 +11,8 @@ from pathlib import Path
 import uvicorn
 
 from airhandshake.api import create_app
+from airhandshake.console import print_status
+from airhandshake.storage import retry_locked_removal
 
 
 def _port(value: str) -> int:
@@ -36,13 +38,27 @@ def _write_url(url: str, requested_path: Path | None) -> tuple[Path, os.stat_res
     else:
         descriptor, name = tempfile.mkstemp(prefix="airhandshake-url-", suffix=".txt")
         path = Path(name)
+    created = None
     try:
         with os.fdopen(descriptor, "w", encoding="ascii") as stream:
+            created = os.fstat(stream.fileno())
             stream.write(url + "\n")
-            return path, os.fstat(stream.fileno())
+            return path, created
     except OSError:
-        path.unlink(missing_ok=True)
+        if created is not None:
+            _remove_launch_url(path, created)
         raise
+
+
+def _remove_launch_url(path: Path, created: os.stat_result) -> None:
+    def remove_original() -> None:
+        if os.path.samestat(path.stat(follow_symlinks=False), created):
+            path.unlink()
+
+    try:
+        retry_locked_removal(remove_original)
+    except OSError:
+        pass
 
 
 async def _serve(args) -> None:
@@ -66,7 +82,7 @@ async def _serve(args) -> None:
         nonlocal handoff
         while not server.started:
             await asyncio.sleep(0.02)
-        print(f"AirHandshake 运行于 {address}", flush=True)
+        print_status(f"AirHandshake 运行于 {address}")
         if args.launch_url_file is not None:
             handoff = _write_url(url, args.launch_url_file)
         opened = False
@@ -77,7 +93,7 @@ async def _serve(args) -> None:
                 pass
         if not opened and handoff is None:
             handoff = _write_url(url, None)
-            print(f"请从此本机文件读取启动链接：{handoff[0]}", flush=True)
+            print_status(f"请从此本机文件读取启动链接：{handoff[0]}")
 
     serve_task = asyncio.create_task(server.serve())
     launch_task = asyncio.create_task(launch())
@@ -96,12 +112,7 @@ async def _serve(args) -> None:
     finally:
         launch_task.cancel()
         if handoff is not None:
-            path, created = handoff
-            try:
-                if os.path.samestat(path.stat(follow_symlinks=False), created):
-                    path.unlink()
-            except OSError:
-                pass
+            _remove_launch_url(*handoff)
 
 
 def main() -> None:

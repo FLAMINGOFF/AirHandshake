@@ -113,6 +113,7 @@ svg { flex-shrink: 0; }
 .check strong { color: var(--ink); font-weight: 600; }
 .check-value { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); }
 .check.is-ok .check-value { color: var(--ok); }
+.check.is-warning .check-value { color: var(--warn); }
 .capture-switch { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .capture-picker { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--ink-3); }
 .capture-picker select { min-width: 0; max-width: min(360px, 56vw); height: 32px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 13px; }

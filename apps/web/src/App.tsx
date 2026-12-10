@@ -2,7 +2,7 @@ import { Check, ChevronRight, Download, FileUp, FlaskConical, HardDrive, Info, M
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from "react";
 import { GitHubMark, LogoMark } from "./Brand";
 import { demoReport, demoSamples, type DemoSample } from "./demo";
-import { formatBytes, jobLabels, ssidTextToHex, stopReasonLabel } from "./labels";
+import { formatBytes, jobLabels, ssidTextToHex, stopReasonLabel, tsharkSecurityLabels, tsharkUpdateGuidance } from "./labels";
 import { consumeToken, downloadReport, LocalApiError, LocalApiProvider, localBuild } from "./providers";
 import { useTheme } from "./theme";
 import { Evidence, Findings, FRAMES_PER_VIEW, JobProgress, Learning, PanelTitle, Sidebar, Timeline } from "./Workbench";
@@ -71,6 +71,7 @@ export function App() {
     ? demo.frames.find(({ frame_number }) => frame_number === frameNo) ?? null
     : frameEvidence?.captureId === capture?.capture_id && frameEvidence?.frame.frame_number === frameNo ? frameEvidence.frame : null;
   const canImport = !!api && !importing && !!system?.tshark.available;
+  const tsharkWarning = system?.tshark.available && system.tshark.security_status !== "ok" && system.tshark.security_status;
 
   useEffect(() => {
     if (!api) return;
@@ -356,9 +357,12 @@ export function App() {
       </section>
       {!synthetic && <div className="local-strip">
         <div className="local-checks">
-          <span className={"check" + (system?.tshark.available ? " is-ok" : "")}>
+          <span className={"check" + (tsharkWarning ? " is-warning" : system?.tshark.available ? " is-ok" : "")}>
             <Terminal size={14} /><strong>TShark</strong>
-            {system?.tshark.available ? <span className="check-value"><Check size={13} strokeWidth={2.5} />{system.tshark.version ?? "可用"}</span>
+            {system?.tshark.available ? <span className="check-value">
+              {tsharkWarning ? <TriangleAlert size={13} /> : <Check size={13} strokeWidth={2.5} />}
+              {system.tshark.version ?? "可用"}{tsharkWarning && " · " + tsharkSecurityLabels[tsharkWarning]}
+            </span>
               : <span className="check-value">{api && !system && !error ? "正在检查" : "不可用"}</span>}
           </span>
           {uploadLimit && <span className="check"><HardDrive size={14} />文件上限 <span className="check-value mono">{uploadLimit}</span></span>}
@@ -374,6 +378,7 @@ export function App() {
       </div>}
       {!synthetic && !api && <Banner tone="info">通过启动器打开本机工作台可获得会话令牌。左侧演示样本可直接使用。</Banner>}
       {!synthetic && system && !system.tshark.available && <Banner tone="info">TShark 未就绪。请安装受支持的版本并重启，或直接体验左侧演示样本。</Banner>}
+      {!synthetic && tsharkWarning && <Banner tone="warning">{system?.tshark.security_message} {tsharkUpdateGuidance}</Banner>}
       {error && <Banner tone="warning" onClose={() => setError(null)} closeLabel="关闭错误提示">{error}</Banner>}
       {notice && <Banner tone="info" onClose={() => setNotice(null)} closeLabel="关闭状态提示">{notice}</Banner>}
       {importing && <JobProgress title={cancelling ? "正在回收解析进程" : job ? jobLabels[job.state] : "正在接收抓包"}

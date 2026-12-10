@@ -26,6 +26,7 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
       - name: Install TShark
         run: |
+          sudo add-apt-repository --yes ppa:wireshark-dev/stable
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends tshark
           tshark --version
@@ -63,9 +64,48 @@ jobs:
         with:
           path: apps/web/dist-demo
 
+  backend:
+    name: Backend (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            python: '3.12'
+          - os: macos-latest
+            python: '3.12'
+    env:
+      AIRHANDSHAKE_REQUIRE_TSHARK: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: '0.13.9'
+          enable-cache: true
+      - name: Install Windows Wireshark and verify native discovery
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install wireshark --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installDir = Join-Path $env:ProgramW6432 Wireshark
+          & (Join-Path $installDir tshark.exe) --version
+      - name: Install macOS TShark
+        if: runner.os == 'macOS'
+        run: |
+          brew list --formula wireshark >/dev/null 2>&1 || brew install --formula wireshark
+          tshark --version
+      - name: Run the backend suite with real TShark
+        run: |
+          uv sync --locked --dev --python ${{ matrix.python }}
+          uv run pytest
+
   pages:
     if: github.ref == 'refs/heads/main' && (github.event.repository.has_pages || github.event_name == 'workflow_dispatch')
-    needs: verify
+    needs: [verify, backend]
     runs-on: ubuntu-24.04
     permissions:
       pages: write

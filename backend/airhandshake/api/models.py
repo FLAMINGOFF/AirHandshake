@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from airhandshake.core.models import Finding, HandshakeAttempt
+from airhandshake.parser.security import SecurityStatus
 
 
 class ApiError(BaseModel):
@@ -15,6 +16,8 @@ class ApiError(BaseModel):
 
 
 class ParserStatus(BaseModel):
+    security_status: SecurityStatus
+    security_message: str
     available: bool
     version: str | None
     features: list[str]

@@ -1,4 +1,4 @@
-import type { Direction, Event, JobState, ObservationStatus, Retry, Role } from "./types";
+import type { Direction, Event, JobState, ObservationStatus, Retry, Role, TsharkSecurityStatus } from "./types";
 
 export const steps = ["M1", "M2", "M3", "M4"] as const;
 
@@ -40,6 +40,14 @@ export const jobLabels: Record<JobState, string> = {
   failed: "处理失败",
   cancelled: "已取消",
 };
+
+export const tsharkSecurityLabels: Record<TsharkSecurityStatus, string> = {
+  ok: "版本符合建议",
+  outdated: "版本过期",
+  unknown: "版本安全状态未知",
+};
+
+export const tsharkUpdateGuidance = "Windows 请更新 Wireshark。macOS 可运行 brew upgrade wireshark。Linux 请安装发行版提供的安全更新。";
 
 /** Readable forms of the parser and job stop codes; unknown codes stay visible. */
 const stopReasonLabels: Record<string, string> = {

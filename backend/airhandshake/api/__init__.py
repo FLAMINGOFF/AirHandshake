@@ -17,6 +17,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
 from airhandshake import __version__
+from airhandshake.console import print_status
 from airhandshake.core.models import FrameEvidence, HandshakeAttempt
 from airhandshake.jobs import JobManager, ServiceError
 from airhandshake.reports import PublicLearningReport
@@ -85,6 +86,7 @@ def create_app(
         jobs = await run_in_threadpool(JobManager)
         app.state.jobs = jobs
         try:
+            print_status(jobs.security_message)
             yield
         finally:
             await run_in_threadpool(jobs.close)

@@ -6,6 +6,8 @@ import shutil
 import sqlite3
 import tempfile
 import time
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +15,35 @@ WORKSPACE_PREFIX = "airhandshake-"
 WORKSPACE_MARKER = ".airhandshake-session-v1"
 STALE_SECONDS = 24 * 60 * 60
 MAX_INDEX_BYTES = 128 * 1024 * 1024
+FILE_LOCK_DELAYS = (0.025, 0.05, 0.1, 0.2, 0.4)
+
+
+def retry_locked_removal(remove: Callable[[], None]) -> None:
+    """Retry transient access or sharing violations after all app handles are closed."""
+    for delay in FILE_LOCK_DELAYS:
+        try:
+            remove()
+        except OSError as error:
+            if not isinstance(error, PermissionError) and getattr(error, "winerror", None) not in (
+                32,
+                33,
+            ):
+                raise
+            time.sleep(delay)
+        else:
+            return
+    remove()
+
+
+def _remove_workspace(directory: Path) -> None:
+    try:
+        retry_locked_removal(partial(shutil.rmtree, directory))
+    except OSError:
+        # Restoring the marker lets a later launch retry an incomplete clean-up.
+        try:
+            (directory / WORKSPACE_MARKER).write_text(str(os.getpid()), encoding="ascii")
+        except OSError:
+            pass
 
 
 def _process_is_running(pid: int) -> bool:
@@ -104,12 +135,12 @@ class SessionIndex:
                 self.database.close()
                 raise
         except BaseException:
-            shutil.rmtree(self.directory, ignore_errors=True)
+            _remove_workspace(self.directory)
             raise
 
     def close(self) -> None:
         self.database.close()
-        shutil.rmtree(self.directory, ignore_errors=True)
+        _remove_workspace(self.directory)
 
     def save_analysis(
         self, capture_id: str, summary: dict, attempts: list[dict], frames: list[dict]

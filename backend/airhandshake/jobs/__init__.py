@@ -3,6 +3,7 @@
 import sqlite3
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
+from functools import partial
 from pathlib import Path
 from threading import Event, RLock
 from uuid import uuid4
@@ -18,8 +19,9 @@ from airhandshake.parser import (
     parse_capture,
     probe_capabilities,
 )
+from airhandshake.parser.security import version_advisory
 from airhandshake.reports import make_report, render_report
-from airhandshake.storage import SessionIndex
+from airhandshake.storage import SessionIndex, retry_locked_removal
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 MAX_CAPTURES = 12
@@ -112,6 +114,7 @@ class Job:
 class JobManager:
     def __init__(self):
         self.capabilities = probe_capabilities()
+        self.security_status, self.security_message = version_advisory(self.capabilities.version)
         self.index = SessionIndex()
         self.lock = RLock()
         self.executor = ThreadPoolExecutor(1, thread_name_prefix="airhandshake-jobs")
@@ -123,7 +126,12 @@ class JobManager:
         capabilities = asdict(self.capabilities)
         return {
             "version": __version__,
-            "tshark": {**capabilities, "error": capabilities["reason"]},
+            "tshark": {
+                **capabilities,
+                "error": capabilities["reason"],
+                "security_status": self.security_status,
+                "security_message": self.security_message,
+            },
             "limits": {
                 "max_upload_bytes": MAX_UPLOAD_BYTES,
                 "max_frames": PARSE_LIMITS.max_frames,
@@ -177,7 +185,7 @@ class JobManager:
     @staticmethod
     def _remove_input(path: Path) -> bool:
         try:
-            path.unlink(missing_ok=True)
+            retry_locked_removal(partial(path.unlink, missing_ok=True))
         except OSError:
             return False
         return True

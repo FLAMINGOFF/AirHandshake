@@ -120,9 +120,19 @@ export interface Job {
   error: ApiErrorBody | null;
 }
 
+export type TsharkSecurityStatus = "ok" | "outdated" | "unknown";
+
 export interface SystemInfo {
   version: string;
-  tshark: { available: boolean; version: string | null; features: string[]; reason: string | null; error: string | null };
+  tshark: {
+    available: boolean;
+    version: string | null;
+    features: string[];
+    reason: string | null;
+    error: string | null;
+    security_status: TsharkSecurityStatus;
+    security_message: string;
+  };
   limits: { max_upload_bytes: number; max_frames: number; max_events: number; timeout_seconds: number };
 }
 
