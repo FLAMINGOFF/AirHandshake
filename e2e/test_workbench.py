@@ -222,3 +222,52 @@ def test_local_candidate_verification_with_public_vector(browser, local_url):
         expect(page.get_by_text(correct)).to_have_count(0)
     finally:
         page.close()
+
+
+def test_local_workbench_works_without_leaving_loopback(browser, local_url, tmp_path):
+    """A24: import, analysis and the protocol notes need nothing beyond the local service."""
+    assert shutil.which("tshark"), "Install TShark before running the browser tests"
+    capture = tmp_path / "offline.pcapng"
+    subprocess.run(
+        [sys.executable, str(ROOT / "backend/tests/capture_fixture.py"), str(capture)],
+        check=True,
+    )
+    origin = re.match(r"^http://127\.0\.0\.1:\d+", local_url).group(0)
+    outside = []
+
+    def keep_local(route):
+        url = route.request.url
+        if url == origin or url.startswith(origin + "/"):
+            route.continue_()
+        else:
+            outside.append(url)
+            route.abort("internetdisconnected")
+
+    context = browser.new_context()
+    # The page policy blocks other origins before any request starts, so record those attempts too.
+    context.add_init_script(
+        "window.__blocked = [];"
+        "document.addEventListener('securitypolicyviolation',"
+        " (event) => window.__blocked.push(event.blockedURI));"
+    )
+    context.route("**/*", keep_local)
+    page = context.new_page()
+    try:
+        page.goto(local_url)
+        page.locator('input[type="file"]').set_input_files(capture)
+        m4 = page.get_by_role("button", name="第 7 帧 M4", exact=True)
+        expect(m4).to_be_visible(timeout=20_000)
+        m4.click()
+        expect(page.get_by_label("帧证据")).to_contain_text("9007199254740995")
+
+        notes = page.get_by_role("region", name="协议知识")
+        expect(notes.locator(".key-card")).to_have_count(3)
+        notes.get_by_text("常见疑问", exact=True).click()
+        expect(notes.get_by_text("为什么缺少 M3、M4 不一定妨碍候选验证？")).to_be_visible()
+        notes.get_by_text("无线连接各阶段", exact=True).click()
+        expect(notes.get_by_text("四次握手", exact=True)).to_be_visible()
+        page.wait_for_load_state("networkidle")
+        assert outside == []
+        assert page.evaluate("window.__blocked") == []
+    finally:
+        context.close()
