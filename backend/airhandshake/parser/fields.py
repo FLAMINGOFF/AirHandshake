@@ -30,6 +30,7 @@ FIELD_NAMES = {
     "fragment": "wlan.frag",
     "fcs_status": "wlan.fcs.status",
     "radiotap_bad_fcs": "radiotap.flags.badfcs",
+    "ppi_bad_fcs": "ppi.80211-common.flags.fcs-invalid",
     "channel": "wlan_radio.channel",
     "subtype": "wlan.fc.type_subtype",
     "status_code": "wlan.fixed.status_code",
@@ -64,6 +65,7 @@ OPTIONAL = {
     "eth_da",
     "fcs_status",
     "radiotap_bad_fcs",
+    "ppi_bad_fcs",
     "channel",
     "rsn_version",
     "rsn_capabilities",
@@ -148,7 +150,7 @@ def decode_frame(
     if truncated:
         warnings.append("捕获长度短于原始帧长度。")
     fcs_status = number(row.get("fcs_status", ""))
-    if flag(row.get("radiotap_bad_fcs", "")):
+    if flag(row.get("radiotap_bad_fcs", "")) or flag(row.get("ppi_bad_fcs", "")):
         fcs_status = 0
     if fcs_status == 0:
         warnings.append("帧校验序列（FCS）未通过。")

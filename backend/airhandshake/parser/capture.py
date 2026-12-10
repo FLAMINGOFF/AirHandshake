@@ -47,7 +47,7 @@ PCAP_MAGIC = {
 }
 SECTION = b"\x0a\x0d\x0d\x0a"
 BYTE_ORDER = {b"\x4d\x3c\x2b\x1a": "<", b"\x1a\x2b\x3c\x4d": ">"}
-WIRELESS = frozenset({105, 127})
+WIRELESS = frozenset({105, 119, 127, 192})
 ETHERNET = 1
 
 

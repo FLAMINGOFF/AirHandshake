@@ -41,7 +41,8 @@ __all__ = [
     "probe_capabilities",
 ]
 
-ALLOWED_DISSECTORS = "frame,radiotap,wlan_radio,wlan,llc,eapol,wlan_rsna_eapol,eth,vlan"
+ALLOWED_DISSECTORS = "frame,radiotap,ppi,prism,wlan_radio,wlan,llc,eapol,wlan_rsna_eapol,eth,vlan"
+SUPPORTED_ENCAPSULATIONS = "支持 IEEE 802.11、Radiotap、PPI、Prism 及仅用于 EAPOL 的 Ethernet。"
 MAC_APP_TSHARK = Path("/Applications/Wireshark.app/Contents/MacOS/tshark")
 
 
@@ -125,7 +126,7 @@ def _probe(binary: Path, _modified_ns: int) -> tuple[ParserCapabilities, dict[st
         return ParserCapabilities(
             False, version, reason="本机 TShark 缺少必要的 802.11/EAPOL 字段。"
         ), {}
-    features = ["pcap", "pcapng", "ieee_80211", "radiotap", "eapol"]
+    features = ["pcap", "pcapng", "ieee_80211", "radiotap", "ppi", "prism", "eapol"]
     if {"section", "interface"}.issubset(mapped):
         features.append("pcapng_multi_section")
     return ParserCapabilities(True, version, tuple(features)), mapped
@@ -203,9 +204,11 @@ def parse_capture(
     if layout.interfaces and all(
         item.link_type not in supported_links for item in layout.interfaces
     ):
-        raise ParseError("LINK_TYPE_UNSUPPORTED", "抓包使用首版不支持的链路封装。")
+        raise ParseError(
+            "LINK_TYPE_UNSUPPORTED", f"抓包使用无法解析的链路封装。{SUPPORTED_ENCAPSULATIONS}"
+        )
     if any(item.link_type not in supported_links for item in layout.interfaces):
-        limitations.append("抓包包含首版不支持的链路封装。")
+        limitations.append(f"抓包包含无法解析的链路封装。{SUPPORTED_ENCAPSULATIONS}")
     if any(item.link_type == ETHERNET for item in layout.interfaces):
         limitations.append("Ethernet 接口仅提供 EAPOL 字段，无线会话需要 802.11 捕获。")
     if layout.rounding_required:

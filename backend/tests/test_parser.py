@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import struct
 import threading
 import zlib
 from pathlib import Path
@@ -277,4 +278,51 @@ def test_tshark_malformed_management_frame_keeps_integrity_flag(tshark, tmp_path
     assert parsed.frames[5].malformed
     analysis = analyse_frames(parsed.frames, capture_id="malformed-test")
     (attempt,) = analysis.attempts
+    assert attempt.observation_status == "complete"
+
+
+@pytest.mark.parametrize(
+    ("link_type", "encapsulation", "prefix"),
+    [
+        (192, "ppi", struct.pack("<BBHI", 0, 0, 8, 105)),
+        (119, "prism", struct.pack("<II", 0x41, 144) + bytes(136)),
+    ],
+)
+def test_recognizes_ppi_and_prism_encapsulated_keys(
+    tshark, tmp_path, link_type, encapsulation, prefix
+):
+    path = tmp_path / f"{encapsulation}.pcap"
+    frames = _frames("complete", SSID, False)
+    _pcap(path, (prefix + frame for frame in frames), link_type)
+    parsed = parse_capture(path)
+    assert parsed.interfaces[0].link_type == link_type
+    assert parsed.stop_reason is None
+    assert parsed.processed_frames == 7
+    assert encapsulation in tshark.features
+    analysis = analyse_frames(parsed.frames, capture_id="encapsulation-test")
+    (attempt,) = analysis.attempts
+    assert attempt.observation_status == "complete"
+    assert [event.frame_number for event in attempt.events] == [4, 5, 6, 7]
+
+
+def test_ppi_invalid_fcs_claim_limits_evidence(tshark, tmp_path):
+    path = tmp_path / "ppi-bad-fcs.pcap"
+    frames = _frames("complete", SSID, False)
+    bare = struct.pack("<BBHI", 0, 0, 8, 105)
+    invalid = struct.pack(
+        "<BBHIHHQHHHHBBbb", 0, 0, 32, 105, 2, 20, 0, 4, 0, 2412, 0, 0, 0, -42, -80
+    )
+    _pcap(
+        path,
+        [
+            *(bare + frame for frame in frames[:5]),
+            invalid + frames[1],
+            *(bare + frame for frame in frames[5:]),
+        ],
+        192,
+    )
+
+    parsed = parse_capture(path)
+    assert parsed.frames[5].fcs_status == 0
+    (attempt,) = analyse_frames(parsed.frames, capture_id="ppi-integrity-test").attempts
     assert attempt.observation_status == "complete"
