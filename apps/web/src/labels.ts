@@ -41,6 +41,21 @@ export const jobLabels: Record<JobState, string> = {
   cancelled: "已取消",
 };
 
+/** Readable forms of the parser and job stop codes; unknown codes stay visible. */
+const stopReasonLabels: Record<string, string> = {
+  TIME_LIMIT: "达到时间上限",
+  FRAME_LIMIT: "达到扫描帧数上限",
+  RELATED_FRAME_LIMIT: "达到相关帧数上限",
+  OUTPUT_LIMIT: "达到输出上限",
+  TSHARK_READ_FAILED: "解析器提前结束",
+  CAPTURE_DAMAGED: "抓包文件损坏或含截断记录",
+  CANCELLED: "已取消",
+};
+
+export function stopReasonLabel(code: string): string {
+  return stopReasonLabels[code] ?? "解析提前结束（" + code + "）";
+}
+
 export const profileLabels = {
   supported: "WPA2-PSK / CCMP",
   unsupported: "超出协议支持范围",
@@ -61,4 +76,9 @@ export function formatBytes(bytes: number): string {
 
 export function hasPairwiseStep(event: Event) {
   return steps.some((step) => step === event.role) && event.classification !== "ambiguous";
+}
+
+/** UTF-8 bytes of SSID text as hex, exactly as typed: no trimming or Unicode normalization. */
+export function ssidTextToHex(text: string): string {
+  return Array.from(new TextEncoder().encode(text), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }

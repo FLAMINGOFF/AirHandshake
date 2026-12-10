@@ -25,6 +25,29 @@ export const connectionStages = [
   { title: "后续通信", description: "捕获到受保护数据表示观察到了后续无线流量。更高层连接状态仍需单独核对。" },
 ] as const;
 
+export const learningQuestions = [
+  {
+    question: "为什么 SSID、双方地址与 nonce 会影响候选验证？",
+    answer: "WPA2-PSK 的 PMK 由口令和 SSID 计算得到，SSID 相当于盐；PTK 再由 PMK、AP 与 STA 的 MAC 地址以及 ANonce、SNonce 派生，MIC 用其中的 KCK 计算。任一材料取错，即使候选口令正确，算出的 MIC 也不会匹配。",
+  },
+  {
+    question: "抓到四条报文为什么不等于成功联网？",
+    answer: "四条报文只说明捕获中观察到了这些帧。之后客户端仍可能因地址分配、上层认证或信号问题没有联网，联网结果需要设备日志或后续流量等独立证据。",
+  },
+  {
+    question: "为什么缺少 M3、M4 不一定妨碍候选验证？",
+    answer: "M2 的 MIC 由客户端用 KCK 计算，所需的 ANonce 在 M1 里，SNonce 在 M2 里。只要 M1 与 M2 能可信配对且 SSID 明确，就能用 M2 的 MIC 检验候选。这只构成客户端侧证据，不能说明 AP 侧持有同一密钥。",
+  },
+  {
+    question: "为什么候选全部未命中不能证明密码强？",
+    answer: "未命中只说明所试的候选都不是这次握手使用的口令，不代表口令难以猜到。换一份候选或规则可能得到不同结果；SSID 或报文配对有误时，正确口令也会显示为未匹配。",
+  },
+  {
+    question: "为什么 WPA3、Enterprise 和 FT 不能直接套用这里的方法？",
+    answer: "这里的方法只针对 WPA2-PSK，PMK 直接由口令和 SSID 计算。WPA3-SAE 的 PMK 来自 SAE 交换，Enterprise 的 PMK 来自每次 802.1X 认证产生的会话密钥，FT 使用分层的 PMK-R0 与 PMK-R1，密钥来源和计算输入都不同。",
+  },
+] as const;
+
 export const protocolStages = {
   M1: { title: "发送 AP 随机数", description: "AP 发送本轮握手的 ANonce 和重放计数器，客户端收到这些信息后可以建立本轮密钥上下文。" },
   M2: { title: "客户端回应", description: "客户端发送自己的 SNonce 和 MIC，并通过计数器将响应关联到 M1。" },

@@ -4,7 +4,10 @@
 
 AirHandshake 是一个本机 Wi-Fi 握手可视化工具。导入自己实验环境中已保存的抓包，按接入点、客户端和握手尝试查看时间线，并通过原始帧号回到捕获证据。
 
-![AirHandshake 合成演示的完整握手时间线，当前选中第 124 帧](docs/workbench.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/workbench-dark.png">
+  <img alt="AirHandshake 合成演示的完整握手时间线，当前选中第 124 帧" src="docs/workbench.png">
+</picture>
 
 ## 本机启动
 

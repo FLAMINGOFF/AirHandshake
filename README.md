@@ -4,7 +4,10 @@
 
 AirHandshake is a local-first Wi-Fi handshake visualizer for learning from your own lab captures. Import a saved capture, select an access point and station, and trace handshake observations back to their original frame numbers.
 
-![AirHandshake workbench with the four-message synthetic exchange and frame 124 selected](docs/workbench.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/workbench-dark.png">
+  <img alt="AirHandshake workbench with the four-message synthetic exchange and frame 124 selected" src="docs/workbench.png">
+</picture>
 
 ## Run on your computer
 

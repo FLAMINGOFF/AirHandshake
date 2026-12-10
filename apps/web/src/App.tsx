@@ -1,9 +1,12 @@
-import { Activity, ArrowUpRight, Check, Download, FlaskConical, GitBranch as Github, HardDrive, Info, Radio, ShieldCheck, Terminal, Trash2, TriangleAlert, Upload, X } from "lucide-react";
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { Check, ChevronRight, Download, FileUp, FlaskConical, HardDrive, Info, Moon, ShieldCheck, Sun, Terminal, Trash2, TriangleAlert, Upload, X } from "lucide-react";
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from "react";
+import { GitHubMark, LogoMark } from "./Brand";
 import { demoReport, demoSamples, type DemoSample } from "./demo";
-import { formatBytes, jobLabels } from "./labels";
+import { formatBytes, jobLabels, ssidTextToHex, stopReasonLabel } from "./labels";
 import { consumeToken, downloadReport, LocalApiError, LocalApiProvider, localBuild } from "./providers";
+import { useTheme } from "./theme";
 import { Evidence, Findings, FRAMES_PER_VIEW, JobProgress, Learning, PanelTitle, Sidebar, Timeline } from "./Workbench";
+import { isHandshakeAttempt } from "./timeline";
 import type { Attempt, Capture, FrameEvidence, Job, Page, ReportFormat, SystemInfo } from "./types";
 
 interface CaptureEntry {
@@ -12,6 +15,7 @@ interface CaptureEntry {
 }
 
 const explain = (error: unknown) => error instanceof Error ? error.message : "出现意外错误。";
+const captureExtensions = [".pcap", ".pcapng", ".cap"];
 
 function initialSample(): DemoSample {
   const key = new URLSearchParams(location.search).get("demo");
@@ -26,6 +30,7 @@ function initApi(): LocalApiProvider | null {
 
 export function App() {
   const [api] = useState(initApi);
+  const [theme, toggleTheme] = useTheme();
   const [demo, setDemo] = useState(initialSample);
   const [source, setSource] = useState<"demo" | "local">(localBuild && !new URLSearchParams(location.search).has("demo") ? "local" : "demo");
   const [system, setSystem] = useState<SystemInfo | null>(null);
@@ -49,6 +54,7 @@ export function App() {
   const [framePage, setFramePage] = useState(0);
   const [reportOpen, setReportOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const selectorRevision = useRef(0);
   const desktopCaptureChoice = useRef<string | null>(null);
@@ -64,6 +70,7 @@ export function App() {
   const relevantFrame = synthetic
     ? demo.frames.find(({ frame_number }) => frame_number === frameNo) ?? null
     : frameEvidence?.captureId === capture?.capture_id && frameEvidence?.frame.frame_number === frameNo ? frameEvidence.frame : null;
+  const canImport = !!api && !importing && !!system?.tshark.available;
 
   useEffect(() => {
     if (!api) return;
@@ -136,8 +143,8 @@ export function App() {
     setSource("local");
     setCaptureId(id);
     desktopCaptureChoice.current = id;
-    const active = available.find((item) => item.capture.capture_id === id);
-    selectAttempt(active?.attempts.items[0] ?? null);
+    const items = available.find((item) => item.capture.capture_id === id)?.attempts.items ?? [];
+    selectAttempt(items.find(isHandshakeAttempt) ?? items[0] ?? null);
     const url = new URL(location.href);
     url.searchParams.delete("demo");
     history.replaceState(history.state, "", url);
@@ -178,10 +185,8 @@ export function App() {
     setPlaying(!playing);
   }
 
-  async function importCapture(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file || !api || importing) return;
+  async function importFile(file: File) {
+    if (!api || importing) return;
     setError(null);
     setNotice(null);
     if (system && file.size > system.limits.max_upload_bytes) {
@@ -202,7 +207,7 @@ export function App() {
         await api.deleteCapture(importedId).catch(() => {});
         return;
       }
-      if (completed.state === "failed") throw new Error(completed.error?.message ?? "解析失败：" + (completed.stop_reason ?? "未知原因"));
+      if (completed.state === "failed") throw new Error(completed.error?.message ?? "解析失败：" + (completed.stop_reason ? stopReasonLabel(completed.stop_reason) : "未知原因"));
       const [metadata, list] = await Promise.all([api.capture(importedId), api.attempts(importedId)]);
       const newEntry = { capture: metadata, attempts: list };
       setEntries((previous) => [...previous, newEntry]);
@@ -219,6 +224,25 @@ export function App() {
       setImporting(false);
       setCancelling(false);
     }
+  }
+
+  function chooseFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) void importFile(file);
+  }
+
+  function dropFile(event: DragEvent<HTMLElement>) {
+    event.preventDefault();
+    setDragging(false);
+    const file = event.dataTransfer.files[0];
+    if (!file || !canImport) return;
+    if (!captureExtensions.some((extension) => file.name.toLowerCase().endsWith(extension))) {
+      setNotice(null);
+      setError("请选择 .pcap、.pcapng 或 .cap 抓包文件。");
+      return;
+    }
+    void importFile(file);
   }
 
   async function cancel() {
@@ -272,64 +296,86 @@ export function App() {
       : item));
   }
 
-  return <>
-    <header className="app-header">
-      <div className="header-inner">
+  const uploadLimit = system ? formatBytes(system.limits.max_upload_bytes) : null;
+  const dropZone = localBuild && !synthetic && canImport ? <div className={"dropzone" + (dragging ? " is-dragging" : "")}
+    onDragEnter={(event) => { event.preventDefault(); setDragging(true); }}
+    onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; }}
+    onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
+    onDrop={dropFile}>
+    <span className="dropzone-icon"><FileUp size={22} /></span>
+    <strong>导入实验抓包</strong>
+    <p>把 pcap 或 pcapng 文件拖到这里{uploadLimit && <>，单个文件不超过 {uploadLimit}</>}。文件在本机处理。</p>
+    <div className="dropzone-actions">
+      <button className="button button-secondary" type="button" onClick={() => fileInput.current?.click()}><Upload size={15} />选择文件</button>
+      <span>或在左侧打开演示样本</span>
+    </div>
+  </div> : undefined;
+
+  return <div className="app">
+    <header className="topbar">
+      <div className="topbar-inner">
         <a className="brand" href={location.pathname} aria-label="AirHandshake 首页" onClick={(event) => {
           if (localBuild) { event.preventDefault(); returnToLocal(); }
         }}>
-          <span className="brand-icon"><Activity size={24} strokeWidth={2.5} /></span>
-          <span>Air<span className="brand-accent">Handshake</span></span>
+          <LogoMark />
+          <span className="brand-name">AirHandshake</span>
         </a>
-        <span className="header-divider" />
-        <span className="header-product">无线安全工作台</span>
-        <div className="header-actions">
-          {localBuild && synthetic && <button className="button button-quiet local-switch" onClick={returnToLocal}>
-            <HardDrive size={15} />本机工作台
+        <div className="topbar-actions">
+          {localBuild && synthetic && <button className="button button-ghost local-switch" onClick={returnToLocal} aria-label="本机工作台">
+            <HardDrive size={15} /><span>本机工作台</span>
           </button>}
-          <span className={"source-badge " + (synthetic ? "synthetic-source" : "local-source")}>
+          <span className={"source-badge " + (synthetic ? "is-synthetic" : "is-local")}>
             {synthetic ? <FlaskConical size={14} /> : <ShieldCheck size={14} />}{synthetic ? "合成演示" : "本机抓包"}
           </span>
-          <a className="repo-link" href="https://github.com/FLAMINGOFF/AirHandshake" target="_blank" rel="noreferrer">
-            <Github size={17} /><span>GitHub</span><ArrowUpRight size={13} />
+          <button className="icon-button icon-button-ghost" type="button" onClick={toggleTheme}
+            aria-label={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"} title={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}>
+            {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+          </button>
+          <a className="icon-button icon-button-ghost" href="https://github.com/FLAMINGOFF/AirHandshake" target="_blank" rel="noreferrer"
+            aria-label="在 GitHub 查看源代码" title="GitHub">
+            <GitHubMark size={17} />
           </a>
         </div>
       </div>
     </header>
-    <main>
-      <section className="page-heading">
-        <div>
-          <div className="eyebrow"><Radio size={13} /> 802.11 / EAPOL-KEY</div>
+    <main className="main">
+      <section className="intro">
+        <div className="intro-copy">
           <h1>握手工作台</h1>
           <p>{synthetic ? "逐帧查看 WPA2 四次握手，读懂每一步的交换与证据。" : "导入已有的实验抓包。文件在本机处理。"}</p>
         </div>
-        <div className="page-actions">
+        <div className="intro-actions">
           {localBuild && <>
-            <input ref={fileInput} type="file" className="sr-only" aria-label="选择抓包文件" accept=".pcap,.pcapng,.cap,application/vnd.tcpdump.pcap" onChange={(event) => void importCapture(event)} tabIndex={-1} />
-            {!synthetic && capture && <button className="icon-button button-delete" title="删除抓包" aria-label="删除抓包" onClick={() => setDeleteOpen(true)} disabled={importing}><Trash2 size={17} /></button>}
-            <button className="button button-primary" onClick={() => fileInput.current?.click()} disabled={!api || importing || !system?.tshark.available}><Upload size={16} />导入抓包</button>
+            <input ref={fileInput} type="file" className="sr-only" aria-label="选择抓包文件" accept=".pcap,.pcapng,.cap,application/vnd.tcpdump.pcap" onChange={chooseFile} tabIndex={-1} />
+            <button className="button button-primary" onClick={() => fileInput.current?.click()} disabled={!canImport}><Upload size={16} />导入抓包</button>
           </>}
-          <button className={"button " + (localBuild ? "button-outline" : "button-primary")} onClick={() => { setPlaying(false); setReportOpen(true); }} disabled={!capture || importing}>
+          <button className={"button " + (localBuild ? "button-secondary" : "button-primary")} onClick={() => { setPlaying(false); setReportOpen(true); }} disabled={!capture || importing}>
             <Download size={16} />导出报告
           </button>
         </div>
       </section>
-      {!synthetic && <div className="local-bar">
-        <div><Terminal size={15} /><strong>TShark</strong>
-          {system?.tshark.available ? <span className="good-text"><Check size={13} />{system.tshark.version ?? "可用"}</span>
-            : <span>{api && !system && !error ? "正在检查" : "不可用"}</span>}
-          {system && <span>文件上限 {formatBytes(system.limits.max_upload_bytes)}</span>}
+      {!synthetic && <div className="local-strip">
+        <div className="local-checks">
+          <span className={"check" + (system?.tshark.available ? " is-ok" : "")}>
+            <Terminal size={14} /><strong>TShark</strong>
+            {system?.tshark.available ? <span className="check-value"><Check size={13} strokeWidth={2.5} />{system.tshark.version ?? "可用"}</span>
+              : <span className="check-value">{api && !system && !error ? "正在检查" : "不可用"}</span>}
+          </span>
+          {uploadLimit && <span className="check"><HardDrive size={14} />文件上限 <span className="check-value mono">{uploadLimit}</span></span>}
         </div>
-        {entries.length > 0 && <label className="capture-picker">抓包
-          <select value={captureId ?? ""} onChange={(event) => selectLocal(event.target.value)}>
-            {entries.map(({ capture: item }) => <option key={item.capture_id} value={item.capture_id}>{item.filename}</option>)}
-          </select>
-        </label>}
+        {entries.length > 0 && <div className="capture-switch">
+          <label className="capture-picker"><span>抓包</span>
+            <select value={captureId ?? ""} onChange={(event) => selectLocal(event.target.value)}>
+              {entries.map(({ capture: item }) => <option key={item.capture_id} value={item.capture_id}>{item.filename}</option>)}
+            </select>
+          </label>
+          {capture && <button className="icon-button icon-button-danger" title="删除抓包" aria-label="删除抓包" onClick={() => setDeleteOpen(true)} disabled={importing}><Trash2 size={15} /></button>}
+        </div>}
       </div>}
-      {!synthetic && !api && <p className="banner" role="status"><Info size={16} />通过启动器打开本机工作台可获得会话令牌。左侧演示样本可直接使用。</p>}
-      {!synthetic && system && !system.tshark.available && <p className="banner" role="status"><Info size={16} />TShark 未就绪。请安装受支持的版本并重启，或直接体验左侧演示样本。</p>}
-      {error && <div className="banner warning-note" role="alert"><TriangleAlert size={16} /><span>{error}</span><button type="button" className="icon-button" aria-label="关闭错误提示" onClick={() => setError(null)}><X size={15} /></button></div>}
-      {notice && <div className="banner" role="status"><Info size={16} /><span>{notice}</span><button type="button" className="icon-button" aria-label="关闭状态提示" onClick={() => setNotice(null)}><X size={15} /></button></div>}
+      {!synthetic && !api && <Banner tone="info">通过启动器打开本机工作台可获得会话令牌。左侧演示样本可直接使用。</Banner>}
+      {!synthetic && system && !system.tshark.available && <Banner tone="info">TShark 未就绪。请安装受支持的版本并重启，或直接体验左侧演示样本。</Banner>}
+      {error && <Banner tone="warning" onClose={() => setError(null)} closeLabel="关闭错误提示">{error}</Banner>}
+      {notice && <Banner tone="info" onClose={() => setNotice(null)} closeLabel="关闭状态提示">{notice}</Banner>}
       {importing && <JobProgress title={cancelling ? "正在回收解析进程" : job ? jobLabels[job.state] : "正在接收抓包"}
         frames={job?.progress.processed_frames ?? 0} related={job?.progress.related_frames ?? 0}
         cancel={jobId && !cancelling ? () => void cancel() : undefined} />}
@@ -339,7 +385,8 @@ export function App() {
           loadingMore={loadingMore} onMore={() => void loadMore()} />
         <Timeline attempt={attempt} selectedFrame={frameNo} onFrame={selectFrame} events={visibleEvents}
           playing={playing} onTogglePlaying={togglePlaying} onStep={step} showingRetries={showRetries}
-          onToggleRetries={toggleRetries} page={framePage} onPage={(page) => { setPlaying(false); setFramePage(page); }} />
+          onToggleRetries={toggleRetries} page={framePage} onPage={(page) => { setPlaying(false); setFramePage(page); }}
+          empty={dropZone} />
         <Evidence key={(capture?.capture_id ?? "empty") + "-" + (frameNo ?? "none")} event={relevantEvent}
           frame={relevantFrame} frameNumber={frameNo} loading={!synthetic && loadingFrame && !relevantFrame}
           error={synthetic ? null : frameError} onSelect={selectFrame} />
@@ -350,24 +397,33 @@ export function App() {
       </div>
       {!synthetic && attempt && api && <SsidContext key={attempt.attempt_id} attempt={attempt} save={(ssid) => updateSsid(attempt, ssid)} />}
       <footer className="app-footer">
-        <span><Activity size={15} />AirHandshake</span>
+        <span className="footer-brand"><LogoMark className="logo-small" />AirHandshake</span>
         <span>{synthetic ? "演示由合成帧证据驱动" : "报告仅包含脱敏的学习证据"}</span>
       </footer>
     </main>
     {reportOpen && <ReportDialog generate={exportReport} onClose={() => setReportOpen(false)} />}
     {deleteOpen && <DeleteDialog deleteCapture={deleteCapture} onClose={() => setDeleteOpen(false)} />}
-  </>;
+  </div>;
 }
 
-function Modal({ children, title, onClose }: { children: React.ReactNode; title: string; onClose: () => void }) {
+function Banner({ tone, children, onClose, closeLabel }: { tone: "info" | "warning"; children: ReactNode; onClose?: () => void; closeLabel?: string }) {
+  return <div className={"banner banner-" + tone} role={tone === "warning" ? "alert" : "status"}>
+    {tone === "warning" ? <TriangleAlert size={16} /> : <Info size={16} />}
+    <span className="banner-text">{children}</span>
+    {onClose && <button type="button" className="icon-button icon-button-ghost" aria-label={closeLabel} onClick={onClose}><X size={15} /></button>}
+  </div>;
+}
+
+function Modal({ children, title, icon, tone, onClose }: { children: ReactNode; title: string; icon?: ReactNode; tone?: "danger"; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const node = dialog.current;
     node?.showModal();
     return () => node?.close();
   }, []);
-  return <dialog ref={dialog} aria-label={title} onCancel={(event) => { event.preventDefault(); onClose(); }}>
-    <div className="dialog-header"><h2>{title}</h2><button onClick={onClose} type="button" title="关闭" aria-label="关闭" className="icon-button"><X size={18} /></button></div>
+  return <dialog ref={dialog} className={"modal" + (tone ? " modal-" + tone : "")} aria-label={title} onCancel={(event) => { event.preventDefault(); onClose(); }}>
+    <div className="dialog-header">{icon && <span className="dialog-icon">{icon}</span>}<h2>{title}</h2>
+      <button onClick={onClose} type="button" title="关闭" aria-label="关闭" className="icon-button icon-button-ghost"><X size={18} /></button></div>
     {children}
   </dialog>;
 }
@@ -399,12 +455,15 @@ function ReportDialog({ generate, onClose }: { generate: (format: ReportFormat) 
       setDownloading(null);
     }
   }
-  return <Modal title="公开学习报告" onClose={onClose}>
+  return <Modal title="公开学习报告" icon={<ShieldCheck size={18} />} onClose={onClose}>
     <p className="dialog-copy">报告预览使用 AP / STA 别名、相对时间与帧引用。</p>
-    {error && <p className="inline-note warning-note" role="alert">{error}</p>}
-    {preview ? <pre className="report-preview">{preview}</pre> : !error && <p className="dialog-copy" role="status">正在生成报告预览…</p>}
+    {error && <p className="inline-note warning-note dialog-note" role="alert"><TriangleAlert size={14} />{error}</p>}
+    <div className="report-frame">
+      <div className="report-frame-head"><span>Markdown 预览</span>{markdown && <span className="mono">{formatBytes(markdown.size)}</span>}</div>
+      {preview ? <pre className="report-preview">{preview}</pre> : !error && <p className="report-loading" role="status">正在生成报告预览…</p>}
+    </div>
     <div className="dialog-actions">
-      <button className="button button-outline" type="button" disabled={downloading !== null || (!markdown && !error)} onClick={() => void download("json")}>
+      <button className="button button-secondary" type="button" disabled={downloading !== null || (!markdown && !error)} onClick={() => void download("json")}>
         <Download size={15} />下载 JSON
       </button>
       <button className="button button-primary" type="button" disabled={downloading !== null || (!markdown && !error)} onClick={() => void download("markdown")}>
@@ -417,10 +476,10 @@ function ReportDialog({ generate, onClose }: { generate: (format: ReportFormat) 
 function DeleteDialog({ deleteCapture, onClose }: { deleteCapture: () => Promise<void>; onClose: () => void }) {
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  return <Modal title="删除抓包" onClose={deleting ? () => {} : onClose}>
+  return <Modal title="删除抓包" icon={<Trash2 size={18} />} tone="danger" onClose={deleting ? () => {} : onClose}>
     <p className="dialog-copy">删除本次导入的副本、分析结果及关联报告缓存。</p>
-    {error && <p className="inline-note warning-note" role="alert">{error}</p>}
-    <div className="dialog-actions"><button className="button button-outline" disabled={deleting} onClick={onClose}>取消</button>
+    {error && <p className="inline-note warning-note dialog-note" role="alert"><TriangleAlert size={14} />{error}</p>}
+    <div className="dialog-actions"><button className="button button-secondary" disabled={deleting} onClick={onClose}>取消</button>
       <button className="button button-danger" disabled={deleting} onClick={() => {
         setDeleting(true);
         void deleteCapture().then(onClose, (problem) => { setError(explain(problem)); setDeleting(false); });
@@ -429,30 +488,55 @@ function DeleteDialog({ deleteCapture, onClose }: { deleteCapture: () => Promise
   </Modal>;
 }
 
+const SSID_MAX_BYTES = 32;
+
 function SsidContext({ attempt, save }: { attempt: Attempt; save: (ssid: string) => Promise<void> }) {
+  const [mode, setMode] = useState<"text" | "hex">("text");
   const [value, setValue] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const sources = { association_request: "关联请求", broadcast: "广播通告", user_supplied: "用户补充" };
+  const textHex = mode === "text" ? ssidTextToHex(value) : "";
+  const textBytes = textHex.length / 2;
+  function switchMode(next: "text" | "hex") {
+    setMode(next);
+    setValue("");
+    setMessage(null);
+  }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (mode === "text" && textBytes > SSID_MAX_BYTES) {
+      setMessage("SSID 最多 " + SSID_MAX_BYTES + " 字节，当前为 " + textBytes + " 字节。");
+      return;
+    }
     setSaving(true);
     setMessage(null);
-    void save(value).then(() => {
+    void save(mode === "text" ? textHex : value).then(() => {
       setMessage("已保存用户补充的 SSID。");
       setValue("");
     }, (problem) => setMessage(explain(problem))).finally(() => setSaving(false));
   }
   return <section className="panel context-panel">
-    <PanelTitle icon={<Radio />}>SSID 上下文</PanelTitle>
-    <details>
-      <summary>补充 SSID 原始字节</summary>
-      <div className="context-info">当前来源：{attempt.peer_context.ssid_source ? sources[attempt.peer_context.ssid_source] : "未知"} · 版本 {attempt.context_version}</div>
+    <PanelTitle icon={<Info />} meta={<>当前来源：{attempt.peer_context.ssid_source ? sources[attempt.peer_context.ssid_source] : "未知"} · 版本 {attempt.context_version}</>}>SSID 上下文</PanelTitle>
+    <details className="disclosure context-form">
+      <summary><ChevronRight size={14} className="disclosure-icon" />补充 SSID</summary>
+      <div className="segmented" role="group" aria-label="SSID 输入方式">
+        {([["text", "文本"], ["hex", "十六进制"]] as const).map(([id, label]) => <button key={id} type="button"
+          aria-pressed={mode === id} className={mode === id ? "is-active" : ""} onClick={() => switchMode(id)}>{label}</button>)}
+      </div>
       <form onSubmit={submit}>
-        <input aria-label="SSID 十六进制字节" value={value} onChange={(event) => setValue(event.target.value)} placeholder="SSID 十六进制字节"
-          required minLength={2} maxLength={64} pattern="([0-9A-Fa-f]{2}){1,32}" />
-        <button className="button button-outline" type="submit" disabled={saving}>保存</button>
+        {mode === "text"
+          ? <input key="text" aria-label="SSID 文本" value={value} onChange={(event) => setValue(event.target.value)} placeholder="如 AirLab"
+            required maxLength={SSID_MAX_BYTES} />
+          : <input key="hex" aria-label="SSID 十六进制字节" value={value} onChange={(event) => setValue(event.target.value)} placeholder="十六进制字节，如 4169724c6162"
+            required minLength={2} maxLength={SSID_MAX_BYTES * 2} pattern="([0-9A-Fa-f]{2}){1,32}" className="mono" />}
+        <button className="button button-secondary" type="submit" disabled={saving}>保存</button>
       </form>
+      <p className={"quiet-note" + (textBytes > SSID_MAX_BYTES ? " is-over" : "")}>
+        {mode === "hex" ? "按原始字节保存，适合隐藏或非 UTF-8 的 SSID。"
+          : value ? <>按 UTF-8 保存 {textBytes} 字节：<span className="mono">{textHex}</span></>
+          : "按 UTF-8 编码保存，首尾空格也会保留。"}
+      </p>
       {message && <p className="quiet-note" role="status">{message}</p>}
     </details>
   </section>;
