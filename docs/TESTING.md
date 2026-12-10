@@ -123,11 +123,19 @@ The standard `uv run playwright install chromium` command returned HTTP 403 when
 The candidate verification work was checked on Ubuntu 24.04.5 x86_64 with CPython 3.13.18, TShark 4.2.2 from the Ubuntu package, Node.js 22.23.5 and npm 10.9.9. Each of the following passed. The backend and end-to-end runs set `AIRHANDSHAKE_REQUIRE_TSHARK=1`.
 
 - Locked `uv sync`, then Ruff linting and format checks over `backend`, `e2e`, `scripts` and `fixtures`.
-- All 163 backend tests, including the TShark decryption check of the public vector.
+- All 164 backend tests, including the TShark decryption check of the public vector.
 - TypeScript checking, all 49 frontend tests, and both production builds.
-- All five end-to-end cases with Chrome for Testing 158.0.8127.88 through `AIRHANDSHAKE_CHROMIUM`. The new case imports the public vector, verifies a correct and a wrong candidate, exports both report formats and deletes the capture.
-- Regenerating both JSON schemas and the frontend types, with no differences.
+- All six end-to-end cases with Chrome for Testing 158.0.8127.88 through `AIRHANDSHAKE_CHROMIUM`. One new case imports the public vector, verifies a correct and a wrong candidate, exports both report formats and deletes the capture. The other keeps every browser request on the loopback service while it imports a capture and opens the protocol notes.
+- Regenerating both JSON schemas and the frontend types, with no differences. CPython 3.12.3 exported byte-identical schemas.
 - `uv build` and the clean wheel installation smoke under CPython 3.12.
+
+Both suites also passed inside a Linux network namespace whose only interface was loopback. Outbound connections there failed with `ENETUNREACH` and name resolution failed. The run covered all backend tests and all six browser cases, including import, analysis, protocol notes, candidate verification, report downloads and the static demo. To repeat it, start a shell in a new network namespace as root, bring loopback up, and run the test commands from [Run the checks](#run-the-checks) inside it.
+
+```sh
+sudo unshare --net sh -c 'ip link set lo up && exec sh'
+```
+
+This container had no `ip` command, so a short Python `ioctl` call brought loopback up instead. Offline runs on Windows and macOS remain **未验证**.
 
 TShark 4.2.2 is older than both recommended floors, so the advisory appeared during these runs. The previous CI run installed TShark 4.6.9 from the Wireshark stable PPA on Ubuntu, below the 4.6.10 floor, and TShark 4.6.10 on Windows and macOS. Physical Windows, macOS and wireless hardware were not available in this environment.
 
@@ -136,7 +144,7 @@ TShark 4.2.2 is older than both recommended floors, so the advisory appeared dur
 | Platform | Verification status |
 | --- | --- |
 | Debian 13 x86_64 | CPython 3.11.18, 3.12.14 and 3.13.5 passed the full backend suite. The system Chromium end-to-end run passed. The pinned browser download remains blocked as described above. |
-| Ubuntu 24.04 x86_64 | CPython 3.13.18 with TShark 4.2.2 passed the full backend suite, including candidate verification. The end-to-end suite passed with Chrome for Testing 158. [Run details](#cloud-verification-for-candidate-verification) |
+| Ubuntu 24.04 x86_64 | CPython 3.13.18 with TShark 4.2.2 passed the full backend suite, including candidate verification. The end-to-end suite passed with Chrome for Testing 158. Both suites also passed without network access. [Run details](#cloud-verification-for-candidate-verification) |
 | Windows 11 x64 | **未验证** on physical Windows hardware. CI is configured to exercise TShark discovery and the browserless executable/API path. Windows default-browser handoff and antivirus behavior on actual hardware require the manual checklist. |
 | macOS on Apple Silicon | **未验证** on physical macOS hardware. CI is configured to exercise TShark and the browserless executable/API path. Default-browser handoff on physical Apple Silicon requires the manual checklist. |
 | Real wireless hardware | **未验证** here. No private hardware capture was available in the development environment. |

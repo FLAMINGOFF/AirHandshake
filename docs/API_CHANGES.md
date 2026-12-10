@@ -239,4 +239,4 @@ uv run python scripts/export_schemas.py schemas
 npm run generate:types --prefix apps/web
 ```
 
-Commit the API schema, report schema, and generated TypeScript after changing a model. [OpenAPI](../schemas/openapi.json) · [Public report schema](../schemas/local-learning-report.schema.json) · [Generated TypeScript](../apps/web/src/generated/openapi.ts)
+Commit the API schema, report schema, and generated TypeScript after changing a model. Error responses name their descriptions explicitly, so every supported Python version exports the same files. Python 3.13 renamed the standard 413 and 422 reason phrases. [OpenAPI](../schemas/openapi.json) · [Public report schema](../schemas/local-learning-report.schema.json) · [Generated TypeScript](../apps/web/src/generated/openapi.ts)
