@@ -72,6 +72,39 @@ def wait_for_link(handoff, process):
     pytest.fail("The local launcher did not publish its startup link")
 
 
+def start_launcher(handoff, *arguments, env=None):
+    return subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "airhandshake",
+            "--no-browser",
+            "--launch-url-file",
+            str(handoff),
+            *arguments,
+        ],
+        cwd=ROOT,
+        env=env or launcher_env(),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
+    )
+
+
+def stop_launcher(process):
+    if process.poll() is None:
+        stop = signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGINT
+        process.send_signal(stop)
+    try:
+        return process.communicate(timeout=15)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.communicate()
+        pytest.fail("The local launcher did not stop after the console signal")
+
+
 def poll_job(client, job_id, token_headers):
     deadline = monotonic() + 20
     while monotonic() < deadline:
@@ -91,29 +124,10 @@ def test_launch_upload_report_delete_with_unicode_temp_directory(tmp_path):
     handoff = temp_location / "启动 链接.txt"
     fixture = make_capture(tmp_path / "fixture.pcapng", radiotap=True)
     port = free_port()
-    command = [
-        sys.executable,
-        "-m",
-        "airhandshake",
-        "--no-browser",
-        "--launch-url-file",
-        str(handoff),
-        "--port",
-        str(port),
-    ]
     env = launcher_env(TEMP=str(temp_location), TMP=str(temp_location), TMPDIR=str(temp_location))
 
     with windows_console():
-        process = subprocess.Popen(
-            command,
-            cwd=ROOT,
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
-        )
+        process = start_launcher(handoff, "--port", str(port), env=env)
         try:
             url = wait_for_link(handoff, process)
             assert url.hostname == "127.0.0.1" and url.port == port and not url.query
@@ -152,19 +166,66 @@ def test_launch_upload_report_delete_with_unicode_temp_directory(tmp_path):
                 assert client.get(report, headers=read).status_code == 404
                 assert not list(temp_location.glob("airhandshake-*/*.capture"))
         finally:
-            if process.poll() is None:
-                stop = signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGINT
-                process.send_signal(stop)
-            try:
-                stdout, stderr = process.communicate(timeout=15)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.communicate()
-                pytest.fail("The local launcher did not stop after the console signal")
+            stdout, stderr = stop_launcher(process)
 
     if token in stdout + stderr:
         pytest.fail("The launch token appeared in service output")
     assert not list(temp_location.iterdir())
+
+
+def test_implicit_occupied_port_uses_an_authenticated_loopback_fallback(tmp_path):
+    handoff = tmp_path / "fallback.txt"
+    with socket.create_server(("127.0.0.1", 8765)), windows_console():
+        process = start_launcher(handoff)
+        try:
+            link = wait_for_link(handoff, process)
+            assert link.hostname == "127.0.0.1" and link.port not in {None, 8765}
+            origin = f"{link.scheme}://{link.netloc}"
+            (token,) = parse_qs(link.fragment)["token"]
+            read = {"Authorization": f"Bearer {token}"}
+            write = {**read, "Origin": origin}
+            with httpx2.Client(base_url=origin, trust_env=False) as client:
+                assert client.get("/api/v1/system", headers=read).status_code == 200
+                assert (
+                    client.get(
+                        "/api/v1/system", headers={**read, "Host": "127.0.0.1:8765"}
+                    ).status_code
+                    == 403
+                )
+                assert client.delete("/api/v1/captures/none", headers=write).status_code == 204
+                assert (
+                    client.delete(
+                        "/api/v1/captures/none", headers={**read, "Origin": "http://127.0.0.1:8765"}
+                    ).status_code
+                    == 403
+                )
+        finally:
+            stop_launcher(process)
+    assert not handoff.exists()
+
+
+def test_headless_launch_with_legacy_console_encoding(tmp_path):
+    handoff = tmp_path / "legacy-console.txt"
+    env = launcher_env(
+        PYTHONIOENCODING="cp1252", TEMP=str(tmp_path), TMP=str(tmp_path), TMPDIR=str(tmp_path)
+    )
+    with windows_console():
+        process = start_launcher(handoff, "--port", str(free_port()), env=env)
+        try:
+            link = wait_for_link(handoff, process)
+            (token,) = parse_qs(link.fragment)["token"]
+            origin = f"{link.scheme}://{link.netloc}"
+            with httpx2.Client(base_url=origin, trust_env=False) as client:
+                response = client.get(
+                    "/api/v1/system", headers={"Authorization": f"Bearer {token}"}
+                )
+                assert response.status_code == 200
+                assert response.json()["tshark"]["security_status"] in {"ok", "outdated", "unknown"}
+        finally:
+            stdout, stderr = stop_launcher(process)
+    assert origin in stdout and "TShark" in stdout
+    assert "UnicodeEncodeError" not in stderr and "Traceback" not in stderr
+    assert not list(tmp_path.iterdir())
 
 
 def test_legacy_console_preserves_native_characters_and_escapes_other_input(monkeypatch):
@@ -176,6 +237,24 @@ def test_legacy_console_preserves_native_characters_and_escapes_other_input(monk
         patch.setattr(sys, "stdout", console)
         print_status("TShark 中文\u0081 €")
         assert raw.getvalue().decode("cp1252") == "TShark \\u4e2d\\u6587\\x81 €\n"
+
+
+def test_explicit_occupied_port_exits_with_one_bilingual_message():
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        port = listener.getsockname()[1]
+        named_port = subprocess.run(
+            [sys.executable, "-m", "airhandshake", "--no-browser", "--port", str(port)],
+            cwd=ROOT,
+            env=launcher_env(),
+            capture_output=True,
+            encoding="utf-8",
+            timeout=15,
+        )
+    assert named_port.returncode != 0
+    (message,) = named_port.stderr.strip().splitlines()
+    assert str(port) in message and "--port" in message
+    assert "端口" in message and "port" in message
+    assert "traceback" not in message.lower()
 
 
 def test_discovers_64_bit_windows_install_from_32_bit_environment(monkeypatch, tmp_path):

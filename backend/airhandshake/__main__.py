@@ -2,8 +2,10 @@
 
 import argparse
 import asyncio
+import errno
 import os
 import secrets
+import socket
 import tempfile
 import webbrowser
 from importlib.resources import files
@@ -14,6 +16,9 @@ import uvicorn
 from airhandshake.api import create_app
 from airhandshake.console import print_status
 from airhandshake.storage import retry_locked_removal
+
+LOOPBACK = "127.0.0.1"
+DEFAULT_PORT = 8765
 
 
 def _port(value: str) -> int:
@@ -66,16 +71,48 @@ def _remove_launch_url(path: Path, created: os.stat_result) -> None:
         pass
 
 
+def _listen(requested_port: int | None) -> socket.socket:
+    port = DEFAULT_PORT if requested_port is None else requested_port
+    try:
+        return socket.create_server((LOOPBACK, port))
+    except OSError as error:
+        # Winsock can use WSAEACCES for an address held by an exclusive listener.
+        occupied = error.errno in {errno.EADDRINUSE, 10013, 10048}
+        if requested_port is None and occupied:
+            try:
+                return socket.create_server((LOOPBACK, 0))
+            except OSError:
+                raise SystemExit(
+                    "无法选择空闲的本机端口。请用 --port 指定端口。 "
+                    "Could not select a free loopback port. Choose one with --port."
+                ) from None
+        if occupied:
+            raise SystemExit(
+                f"本机端口 {port} 已被占用。请用 --port 指定空闲端口。 "
+                f"Loopback port {port} is in use. Choose a free port with --port."
+            ) from None
+        raise SystemExit(
+            f"无法监听本机端口 {port}。请用 --port 指定空闲端口。 "
+            f"Could not bind loopback port {port}. Choose a free port with --port."
+        ) from None
+
+
 async def _serve(args) -> None:
+    with _listen(args.port) as listener:
+        await _serve_listener(args, listener)
+
+
+async def _serve_listener(args, listener: socket.socket) -> None:
+    port = listener.getsockname()[1]
     token = secrets.token_urlsafe(32)
-    address = f"http://127.0.0.1:{args.port}/"
+    address = f"http://{LOOPBACK}:{port}/"
     url = f"{address}#token={token}"
-    app = create_app(port=args.port, token=token, web_dir=args.web_dir)
+    app = create_app(port=port, token=token, web_dir=args.web_dir)
     server = uvicorn.Server(
         uvicorn.Config(
             app,
-            host="127.0.0.1",
-            port=args.port,
+            host=LOOPBACK,
+            port=port,
             access_log=False,
             proxy_headers=False,
             log_level="warning",
@@ -100,7 +137,7 @@ async def _serve(args) -> None:
             handoff = _write_url(url, None)
             print_status(f"请从此本机文件读取启动链接：{handoff[0]}")
 
-    serve_task = asyncio.create_task(server.serve())
+    serve_task = asyncio.create_task(server.serve(sockets=[listener]))
     launch_task = asyncio.create_task(launch())
     try:
         await asyncio.wait((serve_task, launch_task), return_when=asyncio.FIRST_COMPLETED)
@@ -123,7 +160,7 @@ async def _serve(args) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--port", type=_port, default=8765, help="IPv4 loopback port (default: 8765)"
+        "--port", type=_port, help=f"IPv4 loopback port (default: {DEFAULT_PORT} if available)"
     )
     parser.add_argument(
         "--web-dir", type=Path, default=_web_directory(), help="local Vite build directory"
