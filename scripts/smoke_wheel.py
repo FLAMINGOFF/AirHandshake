@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 from html.parser import HTMLParser
+from importlib.metadata import distribution
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 from urllib.request import ProxyHandler, build_opener
@@ -57,6 +58,11 @@ def check_workbench(launch_url: str) -> None:
 
 
 def main() -> None:
+    package = distribution("airhandshake")
+    assert package.metadata["License-Expression"] == "MIT"
+    license_names = {path.name for path in package.files or [] if path.parent.name == "licenses"}
+    assert {"LICENSE", "THIRD_PARTY_NOTICES.txt"} <= license_names
+
     with socket.socket() as reservation:
         reservation.bind(("127.0.0.1", 0))
         port = reservation.getsockname()[1]
@@ -97,7 +103,7 @@ def main() -> None:
                     except subprocess.TimeoutExpired:
                         process.kill()
                         process.wait()
-    print("Installed AirHandshake served its homepage, JavaScript, CSS and font.")
+    print("Verified wheel licenses and served the installed homepage, JavaScript, CSS and font.")
 
 
 if __name__ == "__main__":

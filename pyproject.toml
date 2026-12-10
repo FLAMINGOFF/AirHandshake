@@ -8,6 +8,8 @@ version = "0.1.0"
 description = "Local-first visual analysis of Wi-Fi handshake captures"
 readme = "README.md"
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.txt"]
 dependencies = [
     "fastapi>=0.115,<1",
     "pydantic>=2,<3",
