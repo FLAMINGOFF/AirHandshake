@@ -220,3 +220,16 @@ def test_ethernet_records_skip_vlan_tags():
     frame = replace(tshark_view("M2", record), ta=None, ra=None, sa=STA, da=AP)
     material = read_eapol(1, record, len(record), frame)
     assert material.status == "usable" and material.eapol == eapol
+
+
+def test_prism_avs_variant_is_not_read_as_a_prism_message_header():
+    """The allowlisted dissectors skip AVS headers, so the extractor refuses them as well."""
+    record = dict(vector.wireless_frames())["M2"]
+    frame = tshark_view("M2", record)
+    for cookie in (0x80211001, 0x80211002):
+        avs = struct.pack(">II", cookie, 64) + bytes(56) + record
+        view = replace(frame, captured_length=len(avs), original_length=len(avs))
+        assert read_eapol(119, avs, len(avs), view).status == "unsupported_encapsulation"
+    prism = struct.pack("<II", 0x41, 144) + bytes(136) + record
+    view = replace(frame, captured_length=len(prism), original_length=len(prism))
+    assert read_eapol(119, prism, len(prism), view).status == "usable"
