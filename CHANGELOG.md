@@ -9,5 +9,7 @@
 - Track local API and report schemas, generate frontend types, align report aliases, and extend browser and component coverage.
 - Pin GitHub Actions by commit and track workflow, npm, and uv updates with Dependabot.
 - Let an uninstalled source tree report `0+unknown` when package metadata is unavailable.
+- Verify up to 100 candidate passphrases against an imported WPA2-PSK / CCMP attempt. Raw EAPOL-Key bytes come from the capture records and must agree with TShark’s fields. Readiness explains missing or ambiguous material, results stay per frame and per side, and reports summarize them without candidates. A public vector generated independently and cross-checked with TShark’s decryption backs the tests.
+- Keep separate Markdown report notes outside the event table and resolve every reference in the published OpenAPI document.
 
-MIC lessons continue to use fixed synthetic outcomes. [Audit decisions](docs/DECISIONS.md) · [API changes](docs/API_CHANGES.md)
+The static demo keeps its precomputed MIC trace and runs no live verification. [Audit decisions](docs/DECISIONS.md) · [API changes](docs/API_CHANGES.md)

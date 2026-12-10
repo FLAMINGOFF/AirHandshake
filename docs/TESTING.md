@@ -6,7 +6,7 @@ Install the local dependencies and TShark. Run the following from the repository
 
 ```sh
 uv sync --locked --dev
-uv run ruff check backend e2e scripts
+uv run ruff check backend e2e scripts fixtures
 AIRHANDSHAKE_REQUIRE_TSHARK=1 uv run pytest
 npm ci --prefix apps/web
 npm test --prefix apps/web
@@ -63,6 +63,30 @@ tshark -n -r /tmp/airhandshake-example.pcap -Y eapol -T fields \
 | 6 | M3 | `9007199254740995` |
 | 7 | M4 | `9007199254740995` |
 
+## Candidate verification vector
+
+[`fixtures/public/wpa2-psk-ccmp-public-lab.pcapng`](../fixtures/public/wpa2-psk-ccmp-public-lab.pcapng) is a Radiotap capture with FCS for a fictitious network named `AirHandshake Public Lab`. It holds a beacon, an association exchange and M1–M4 between locally administered addresses. The published lab passphrase is `airhandshake-public-lab`, and `airhandshake-wrong-guess` serves as the wrong candidate. The [metadata](../fixtures/public/wpa2-psk-ccmp-public-lab.json) lists every parameter, known answer and frame role. The generator imports nothing from AirHandshake and derives its keys with the `cryptography` package. A rebuild reproduces both files byte for byte.
+
+```sh
+uv run python fixtures/public/wpa2_psk_vector.py fixtures/public
+git diff --exit-code -- fixtures/public
+```
+
+A test enables TShark’s own 802.11 decryption in a temporary configuration directory as a third-party check. The production parser keeps decryption disabled. The following POSIX command repeats the check. TShark reports the keys for frame 6 with the published passphrase and leaves both fields empty with any other passphrase.
+
+```sh
+WIRESHARK_CONFIG_DIR="$(mktemp -d)" tshark -n -r fixtures/public/wpa2-psk-ccmp-public-lab.pcapng \
+  -o wlan.enable_decryption:TRUE \
+  -o 'uat:80211_keys:"wpa-pwd","airhandshake-public-lab:AirHandshake Public Lab"' \
+  -Y eapol -T fields -e frame.number -e wlan.analysis.kck -e wlan.analysis.kek
+```
+
+| Frame | Role | `wlan.analysis.kck` | `wlan.analysis.kek` |
+| --- | --- | --- | --- |
+| 6 | M3 | `f117390fb4a639c06d903243bf0b3996` | `405baca423fe725887d64119f1dedfa4` |
+
+The PMK step also has the hostap known answer for `password` and `IEEE`. Acceptance cases A03–A06, A13–A15 and A28–A31 build their captures from this vector inside the tests. [Vector generator](../fixtures/public/wpa2_psk_vector.py) · [Vector tests](../backend/tests/test_public_vector.py) · [Verifier tests](../backend/tests/test_verification.py) · [API acceptance tests](../backend/tests/test_verification_api.py)
+
 ## Audit performance measurement
 
 We compared two fresh processes on Linux 6.18.64 x86_64, AMD EPYC 9V74, Python 3.12 and TShark 4.4.19. Each uploaded the same 5,400,881-byte pcap generated with `make_busy_capture(path, "protected", 50000)`. The capture has three management frames, 50,000 synthetic protected-data records, and a late four-message exchange. Both runs used the real TShark parser through FastAPI `TestClient`. We timed startup, upload, analysis and SQLite indexing, and measured `index.sqlite3` before deleting the temporary session. [Fixture generator](../backend/tests/capture_fixture.py)
@@ -94,16 +118,30 @@ On Debian 13, all 96 backend tests passed with real TShark 4.4.19 under each of 
 
 The standard `uv run playwright install chromium` command returned HTTP 403 when downloading the pinned Chrome for Testing 159.0.8154.6 (Playwright revision 1255). The published environment network policy also blocked the official Microsoft image layer. The subsequent default browser run reported four setup errors because its headless shell was missing. A separate run with `AIRHANDSHAKE_CHROMIUM=/usr/bin/chromium` and `AIRHANDSHAKE_REQUIRE_TSHARK=1 uv run pytest e2e` passed all four cases on system Chromium 156.0.8078.79. It covered pcap/pcapng import through report download and deletion, and the isolated static demo at desktop and mobile widths.
 
+## Cloud verification for candidate verification
+
+The candidate verification work was checked on Ubuntu 24.04.5 x86_64 with CPython 3.13.18, TShark 4.2.2 from the Ubuntu package, Node.js 22.23.5 and npm 10.9.9. Each of the following passed. The backend and end-to-end runs set `AIRHANDSHAKE_REQUIRE_TSHARK=1`.
+
+- Locked `uv sync`, then Ruff linting and format checks over `backend`, `e2e`, `scripts` and `fixtures`.
+- All 163 backend tests, including the TShark decryption check of the public vector.
+- TypeScript checking, all 49 frontend tests, and both production builds.
+- All five end-to-end cases with Chrome for Testing 158.0.8127.88 through `AIRHANDSHAKE_CHROMIUM`. The new case imports the public vector, verifies a correct and a wrong candidate, exports both report formats and deletes the capture.
+- Regenerating both JSON schemas and the frontend types, with no differences.
+- `uv build` and the clean wheel installation smoke under CPython 3.12.
+
+TShark 4.2.2 is older than both recommended floors, so the advisory appeared during these runs. The previous CI run installed TShark 4.6.9 from the Wireshark stable PPA on Ubuntu, below the 4.6.10 floor, and TShark 4.6.10 on Windows and macOS. Physical Windows, macOS and wireless hardware were not available in this environment.
+
 ## Platform status
 
 | Platform | Verification status |
 | --- | --- |
 | Debian 13 x86_64 | CPython 3.11.18, 3.12.14 and 3.13.5 passed the full backend suite. The system Chromium end-to-end run passed. The pinned browser download remains blocked as described above. |
+| Ubuntu 24.04 x86_64 | CPython 3.13.18 with TShark 4.2.2 passed the full backend suite, including candidate verification. The end-to-end suite passed with Chrome for Testing 158. [Run details](#cloud-verification-for-candidate-verification) |
 | Windows 11 x64 | **未验证** on physical Windows hardware. CI is configured to exercise TShark discovery and the browserless executable/API path. Windows default-browser handoff and antivirus behavior on actual hardware require the manual checklist. |
 | macOS on Apple Silicon | **未验证** on physical macOS hardware. CI is configured to exercise TShark and the browserless executable/API path. Default-browser handoff on physical Apple Silicon requires the manual checklist. |
 | Real wireless hardware | **未验证** here. No private hardware capture was available in the development environment. |
 
-Protocol, parser, API and browser checks use synthetic samples. MIC acceptance is limited to the fixed lesson on client-side and AP-side evidence. The design cases for executable candidate verification are outside this implementation’s scope.
+Protocol, parser, API and browser checks use synthetic samples. Candidate verification is checked against the public vector and captures that the tests build from it. Its results on captures from real wireless hardware are **未验证**.
 
 ## Windows 11 and macOS manual checklist
 
@@ -113,7 +151,8 @@ Run separately on Windows 11 x64 and macOS on Apple Silicon. Record the OS build
 - [ ] Verify the default browser opens the authenticated workbench, the fragment disappears after startup, and a fresh launch works after closing the page. This step covers the real default-browser handoff.
 - [ ] Import both pcap and pcapng, including a file with Chinese characters, spaces, a single quote, and a literal `$()` in its name. Select frames and compare evidence with Wireshark.
 - [ ] Cancel while a longer capture is parsing. Verify the stopped job, the TShark process exit, and removal of the temporary upload. Test deletion and restart after a transient file lock on Windows.
-- [ ] Export Markdown and JSON, verify the selected attempt and public aliases, and delete the capture. Open all three synthetic demos and the fixed MIC lesson after testing local mode.
+- [ ] Import the public vector and verify a list with `airhandshake-public-lab` and `airhandshake-wrong-guess`. The first should match client frames 5 and 7 and AP frame 6, and the second should miss. Check that candidate text appears nowhere in the address bar, browser storage, terminal output or downloaded reports.
+- [ ] Export Markdown and JSON, verify the selected attempt and public aliases, and delete the capture. Open all three synthetic demos and the precomputed MIC trace after testing local mode.
 - [ ] Hold the default port open, launch without `--port`, and verify the fallback URL works. Repeat with an explicit occupied port and check the short error message.
 
 ## Private hardware capture plan
@@ -124,5 +163,6 @@ Use a separate capture per scenario on your own lab AP. Compare the Wireshark `e
 2. Enter an incorrect password once through that device’s normal Wi-Fi settings. Record the observed sequence and missing stages without using frame completeness to diagnose the password.
 3. Reconnect two owned devices around the same time and compare their separate attempt lists.
 4. Disconnect and reconnect one device through its normal Wi-Fi settings. Verify the observed disconnect and new attempt stay distinct.
+5. Verify your own lab passphrase against scenarios 1 and 2, and in scenario 2 also the passphrase you typed. Record readiness, per-frame results and evidence sides. The mistyped passphrase should match only client-side frames, and the lab passphrase should not match them.
 
 Use synthetic inputs for shared reproductions and report only anonymous observations from physical captures. [Public report contents](PRIVACY.md)

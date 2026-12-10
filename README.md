@@ -40,18 +40,19 @@ The launcher opens the workbench at `127.0.0.1:8765` or an available loopback po
 ## Explore the workbench
 
 - **Timeline and evidence.** Select an AP, station, and handshake attempt. Step through the observed frames, inspect the classification fields, and review gaps or retry evidence.
-- **Protocol learning.** Study a complete exchange, a capture with only M1 and M2, or retries across multiple attempts. A fixed synthetic lesson explains client-side and AP-side MIC evidence.
+- **Protocol learning.** Study a complete exchange, a capture with only M1 and M2, or retries across multiple attempts. A precomputed synthetic MIC trace explains client-side and AP-side evidence.
+- **Candidate verification.** For a WPA2-PSK / CCMP attempt from your own lab, check up to 100 candidate passphrases against the captured MICs. Results are listed per frame and side. Candidates stay in page memory and reports omit them.
 - **Report export.** Preview and download Markdown or JSON with session aliases, relative timing, evidence frame numbers, and findings.
 
 | Capture or protocol | Analysis |
 | --- | --- |
 | Uncompressed pcap / pcapng with IEEE 802.11, Radiotap, PPI, or Prism | Wireless management and EAPOL observations |
-| Traditional WPA2-Personal with CCMP-128 and Key Descriptor Version 2 | Evidence-based M1–M4 classification and attempt reconstruction |
+| Traditional WPA2-Personal with CCMP-128 and Key Descriptor Version 2 | Evidence-based M1–M4 classification, attempt reconstruction and candidate verification |
 | Partial, retried, or interleaved observations | Explicit gaps, retry markers, and ambiguous associations |
 | Group key exchanges and unsupported or unconfirmed profiles | Scope and evidence details where available |
 | Ethernet-only EAPOL, compressed captures, or unsupported link types | Wireless analysis unavailable |
 
-The app observes saved packets. The MIC lesson uses fixed synthetic outcomes. Seeing all four messages establishes capture completeness for the attempt. The connection outcome can still be unknown.
+The app observes saved packets. Candidate verification compares MICs that are already in the capture and sends nothing to the network. A client-side match alone does not confirm the AP’s passphrase. Seeing all four messages establishes capture completeness for the attempt. The connection outcome can still be unknown.
 
 ## Record a handshake in your own lab
 

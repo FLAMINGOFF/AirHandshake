@@ -4,7 +4,7 @@
 
 仓库为 `FLAMINGOFF/AirHandshake`。文档版本 0.2，记录截至 2026 年 12 月 10 日的实现状态与审计调整。
 
-AirHandshake 已提供本机被动握手分析、可视化、诊断、脱敏报告与静态合成示例。原始设计需求保留在正文中。当前版本的 MIC 教学使用固定的合成轨迹，真实抓包候选验证不在实现范围内。实际覆盖及平台验证见 [实现状态](#156-当前-p0-与-a01a31-实现状态)及[验证记录](TESTING.md)。
+AirHandshake 已提供本机被动握手分析、可视化、诊断、脱敏报告与静态合成示例，并可对导入抓包做有限的候选口令验证（`wpa2_psk_ccmp_v2`，每次最多 100 个候选、限时 30 秒）。原始设计需求保留在正文中。静态演示仍使用预先算好的合成轨迹，不做实时计算。实际覆盖及平台验证见 [实现状态](#156-当前-p0-与-a01a31-实现状态)及[验证记录](TESTING.md)。
 
 **阅读顺序：** 第 1、3 节介绍原始目标与范围，第 15.6 节记录当前状态，第 17 节保留开发阶段规划。协议与工程细节在第 5—15 节，第 20 节保留最初的开发提示词。
 
@@ -912,7 +912,7 @@ f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e
 
 ### 15.6 当前 P0 与 A01–A31 实现状态
 
-“自动覆盖”指仓库包含相应断言。运行结果和平台限制见 [TESTING.md](TESTING.md)。下表中的“合成教学”使用固定例子。验证真实抓包口令的验收条件不在本版本的范围内。
+“自动覆盖”指仓库包含相应断言。运行结果和平台限制见 [TESTING.md](TESTING.md)。候选验证的自动验收使用公开实验向量和测试中构造的抓包，自有硬件抓包的人工复核仍待完成。
 
 | P0 条目 | 实现状态 | 验证入口 |
 | --- | --- | --- |
@@ -920,30 +920,30 @@ f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e
 | 2. AP / STA / 尝试列表 | 已实现 | 协议核心及浏览器测试 |
 | 3. 时间线与证据 | 已实现 | 协议核心、组件及浏览器测试 |
 | 4. 缺包、重传、歧义和支持范围 | 已实现 | 协议核心及组件测试 |
-| 5. PMK / PTK / MIC | 合成教学。真实抓包候选验证不在范围内 | Demo 与组件测试 |
+| 5. PMK / PTK / MIC | 已实现。本机对导入抓包做 `wpa2_psk_ccmp_v2` 候选验证；静态演示保留预先算好的合成轨迹 | 密码学、准备度、API、组件及浏览器测试 |
 | 6. Markdown / JSON 学习报告 | 已实现 | API、报告脱敏及浏览器测试 |
 | 7. 三个静态演示 | 已实现 | Demo 与静态浏览器测试 |
 | 8. 测试、安装说明和 CI | 已实现。平台与实机验证状态单独记录 | [验证记录](TESTING.md) |
 
-测试入口包括 [TShark 适配](../backend/tests/test_parser.py)、[协议核心](../backend/tests/test_core.py)、[重协商](../backend/tests/test_rekey.py)、[本机 API](../backend/tests/test_local_api.py)、[跨平台冒烟](../backend/tests/test_platform_smoke.py)、[浏览器](../e2e/test_workbench.py)和 [组件测试](../apps/web/src/App.component.test.tsx)。
+测试入口包括 [TShark 适配](../backend/tests/test_parser.py)、[协议核心](../backend/tests/test_core.py)、[重协商](../backend/tests/test_rekey.py)、[本机 API](../backend/tests/test_local_api.py)、[跨平台冒烟](../backend/tests/test_platform_smoke.py)、[浏览器](../e2e/test_workbench.py)和 [组件测试](../apps/web/src/App.component.test.tsx)。候选验证另有 [原始 EAPOL 材料](../backend/tests/test_material.py)、[验证准备度](../backend/tests/test_readiness.py)、[密码学](../backend/tests/test_verification.py)、[公开向量](../backend/tests/test_public_vector.py)、[验证 API](../backend/tests/test_verification_api.py) 和 [验证面板](../apps/web/src/Verification.component.test.tsx) 测试。
 
 | ID | 当前状态 | 对应验证 |
 | --- | --- | --- |
 | A01 | 自动覆盖 | TShark 解析同一组 pcap / pcapng 帧，核对角色与捕获流。 |
 | A02 | 自动覆盖 | 协议核心断言完整观察与未知连接结果可同时成立。 |
-| A03 | 部分覆盖 | 缺少 M3 / M4 的观察有测试及演示。真实 MIC 验证不在范围内。 |
-| A04 | 合成教学 | 教学区解释客户端侧证据。实测错口令验证不在范围内。 |
-| A05 | 合成教学 | 教学区区分客户端与 AP 侧结果。真实 MIC 验证不在范围内。 |
-| A06 | 部分覆盖 | 协议核心展示缺少 M1 / M2 的尝试。验证结果与准备度不在范围内。 |
+| A03 | 自动覆盖 | `test_m1_m2_capture_checks_client_side_and_stays_partial`：只比对客户端发出的 M2，尝试仍标记为部分观察。 |
+| A04 | 自动覆盖 | `test_client_typed_wrong_passphrase_is_client_side_evidence_only`：客户端输错的口令只匹配 M2，结果和报告都不声称确认 AP 口令。 |
+| A05 | 自动覆盖 | `test_m2_m3_capture_separates_station_and_access_point_evidence`：M2 与 M3 分别给出客户端侧和 AP 侧结果。 |
+| A06 | 自动覆盖 | `test_m3_m4_capture_reports_missing_snonce_not_a_failed_guess`：只有 M3 + M4 时报告缺少 SNonce，拒绝启动验证，不产生未匹配结果。 |
 | A07 | 自动覆盖 | 协议核心和组件测试保留重传帧与递进 counter。 |
 | A08 | 自动覆盖 | 协议核心测试隔离交错的客户端。 |
 | A09 | 自动覆盖 | 协议核心测试关联边界和不同 BSSID 的独立尝试。 |
 | A10 | 自动覆盖 | 协议核心测试不支持的协商模式，组件测试单列组密钥记录。 |
 | A11 | 自动覆盖 | TShark、核心、API 与报告测试使用超过安全整数范围的 counter。 |
 | A12 | 自动覆盖 | TShark、协议核心和 API 测试覆盖字节、来源、歧义和用户补充。 |
-| A13 | 部分覆盖 | TShark 与协议核心保留截断证据、限制及未知结果。真实 MIC 验证不在范围内。 |
-| A14 | 不在范围内 | 合成轨迹用于讲解，无真实候选验证测试。 |
-| A15 | 不在范围内 | 报告别名有脱敏测试，以真实 MIC 为判据的负例不在范围内。 |
+| A13 | 自动覆盖 | `test_truncated_key_record_cannot_be_verified` 与原始记录的截断、长度冲突测试：受影响的帧不参与比对，不显示为口令错误。 |
+| A14 | 自动覆盖 | `test_public_vector_matches_only_the_published_passphrase`：独立生成的公开向量只接受公开口令，TShark 自身的解密结果作为第三方核验。浏览器测试覆盖正确、错误候选及全部未匹配时的固定说明。 |
+| A15 | 自动覆盖 | `test_rewritten_identity_keeps_old_mic_from_matching`：改写 SSID 或 MAC 而保留旧 MIC 时不匹配，补回原 SSID 后恢复匹配。报告别名另有脱敏测试。 |
 | A16 | 自动覆盖 | TShark 多 section / interface 与核心捕获顺序测试。 |
 | A17 | 自动覆盖 | TShark 与 API 测试使用损坏、截断或非抓包输入。 |
 | A18 | 自动覆盖 | 解析预算与取消、API 分块大小及工作进程清理测试。平台结果见验证记录。 |
@@ -956,10 +956,10 @@ f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e
 | A25 | 自动覆盖 | TShark、API 测试检查 `partial`、停止原因和剩余证据。 |
 | A26 | 自动覆盖 | API 测试模拟 TShark 缺失且工作台仍可打开。 |
 | A27 | 自动覆盖，硬件复核待完成 | 协议核心测试明文重协商及受保护流量的限制提示。 |
-| A28 | 合成教学 | 教学区说明两侧证据可不同。真实 MIC 验证不在范围内。 |
-| A29 | 部分覆盖 | API 测试 SSID 上下文版本冲突。绑定验证任务不在范围内。 |
-| A30 | 部分覆盖 | API、命令行及浏览器测试异步报告与鉴权下载。验证任务不在范围内。 |
-| A31 | 不在范围内 | 无真实候选队列与超时结果测试。 |
+| A28 | 自动覆盖 | `test_client_match_with_access_point_mismatch_is_reported_as_conflict`：汇总为 mixed，逐帧结果保留，AP 侧不升级为匹配。 |
+| A29 | 自动覆盖 | `test_results_stay_bound_to_their_context_version` 与验证面板测试：旧结果保留原 context_version 并标为旧上下文，新上下文必须重新验证。 |
+| A30 | 自动覆盖 | 验证任务的 `result_ref.verification_id` 指向对应结果。API、命令行及浏览器测试覆盖异步报告与鉴权下载，token 不进入 URL。 |
+| A31 | 自动覆盖 | `test_time_limit_leaves_the_rest_of_the_list_not_tested`：超时后给出已测数量，其余候选标为未测试，不计为未匹配。 |
 
 ---
 

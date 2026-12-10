@@ -1,6 +1,6 @@
 # Local API changes
 
-The audit keeps the existing `/api/v1` routes and response fields. New response fields are additive. Requests still use the launcher’s loopback origin and bearer authorization. The checked-in JSON schemas describe the complete contracts. The following examples show the changed fields.
+The audit keeps the existing `/api/v1` routes and response fields and adds two routes for candidate verification. New response fields are additive. The values of `verification_readiness` are the only incompatible change. Requests still use the launcher’s loopback origin and bearer authorization. The checked-in JSON schemas describe the complete contracts. The following examples show the changed fields.
 
 ## Parsing scope and limits
 
@@ -92,7 +92,7 @@ The numeric `interfaces[].link_type` values now include Prism (`119`) and PPI (`
 
 ## Public reports
 
-The report contract is shared with the static demo. Demo reports use `synthetic_demo` provenance and the same public aliases as the backend, such as `AP 01`, `STA 01`, and `捕获流 01`. Local reports retain `local_capture` provenance and `candidate_verification: "not_performed"`. The additive fields include `scope.selected_attempts`, `attempts[].connection_outcome`, and nullable `matching_lesson`.
+The report contract is shared with the static demo. Demo reports use `synthetic_demo` provenance and the same public aliases as the backend, such as `AP 01`, `STA 01`, and `捕获流 01`. Local reports retain `local_capture` provenance. `candidate_verification` is `performed` once a candidate was tested for the current context of a reported attempt, and `not_performed` otherwise. The additive fields include `scope.selected_attempts`, `attempts[].connection_outcome`, `attempts[].verification`, and nullable `matching_lesson`. [Verification summary](#candidate-verification)
 
 ```json
 {
@@ -104,9 +104,133 @@ The report contract is shared with the static demo. Demo reports use `synthetic_
 }
 ```
 
-## MIC teaching and launch behavior
+## Candidate verification
 
-`verification_readiness` retains `educational_only`. The app presents the existing synthetic lesson and has no real-capture candidate verification routes. If the default port is busy, the launcher uses the actual selected port in the startup URL and Host and Origin checks. Clients should use the launcher URL for the current session.
+Attempt responses report `verification_readiness` as `ready`, `missing_material`, `ambiguous` or `unsupported`. The former `educational_only` value is gone. The new `verification_detail` object lists reason codes, missing and ambiguous material, and the material status of each key message. It contains no nonces, MICs or raw bytes. Saving an SSID context recomputes both fields and replaces the attempt’s `VERIFY_*` findings.
+
+```json
+{
+  "context_version": 1,
+  "verification_readiness": "missing_material",
+  "verification_detail": {
+    "profile_id": "wpa2_psk_ccmp_v2",
+    "reason_codes": ["VERIFY_MATERIAL_MISSING"],
+    "missing": ["snonce"],
+    "ambiguous": [],
+    "frames": [
+      {"frame_number": 4, "role": "M3", "side": "ap", "material": "usable", "uses": ["anonce", "mic"]},
+      {"frame_number": 5, "role": "M4", "side": "client", "material": "usable", "uses": ["mic"]}
+    ]
+  }
+}
+```
+
+| Field | Values |
+| --- | --- |
+| `reason_codes` | `VERIFY_PROFILE_UNSUPPORTED`, `VERIFY_PROFILE_UNCONFIRMED`, `VERIFY_MATERIAL_AMBIGUOUS`, `VERIFY_MATERIAL_MISSING`, `VERIFY_FRAME_MATERIAL_LIMITED` |
+| `missing`, `ambiguous` | `ssid`, `anonce`, `snonce`, `eapol`, `profile`, `association` |
+| `frames[].material` | `usable`, `integrity_limited`, `unmapped`, `unsupported_encapsulation`, `protected`, `truncated`, `length_conflict`, `field_conflict` |
+| `frames[].uses` | `anonce`, `snonce`, `mic` |
+
+`POST /api/v1/attempts/{attempt_id}/verification-jobs` starts a verification with the same authorization and Origin checks as other writes. The body carries the attempt’s current `context_version` and 1–100 candidates. The client chooses each `candidate_id` from 1–32 letters, digits, `_` or `-`. A passphrase has 8–63 printable ASCII characters. The JSON body is limited to 32 KiB. The service answers 202 with a `job_id`. Responses, errors, logs, job records, the index and reports never contain candidate text.
+
+```json
+{
+  "context_version": 1,
+  "candidates": [
+    {"candidate_id": "line-1", "passphrase": "airhandshake-public-lab"},
+    {"candidate_id": "line-2", "passphrase": "airhandshake-wrong-guess"}
+  ]
+}
+```
+
+| Status | `code` | `details` |
+| --- | --- | --- |
+| 409 | `CONTEXT_CHANGED` | Current `context_version`, `readiness`, `reason_codes`, `missing` and `ambiguous` |
+| 409 | `VERIFY_NOT_READY` | The same fields as `CONTEXT_CHANGED` |
+| 413 | `REQUEST_SIZE_LIMIT` | Empty |
+| 422 | `CANDIDATE_ID_DUPLICATE` | `candidate_ids` |
+| 422 | `CANDIDATE_INVALID` | `candidates[]` with `candidate_id` and `reason`: `CANDIDATE_RAW_PSK_UNSUPPORTED`, `CANDIDATE_CHARACTERS` or `CANDIDATE_LENGTH` |
+| 422 | `INVALID_INPUT` | Empty, for malformed JSON, unknown fields or a list outside 1–100 |
+| 429 | `QUEUE_FULL` | Empty |
+
+```json
+{
+  "code": "CANDIDATE_INVALID",
+  "message": "部分候选不符合输入要求：需为 8–63 个可打印 ASCII 字符，暂不支持 64 位十六进制 PSK。",
+  "details": {
+    "candidates": [
+      {"candidate_id": "line-1", "reason": "CANDIDATE_LENGTH"},
+      {"candidate_id": "line-2", "reason": "CANDIDATE_RAW_PSK_UNSUPPORTED"}
+    ]
+  },
+  "retryable": false
+}
+```
+
+Verification jobs use `kind: "verify"`, the `verifying` state and `verification_progress` with `candidate_count` and `tested_count`. A job ends `ready`, `partial` with `stop_reason: "VERIFY_TIME_LIMIT"` after 30 seconds, or `cancelled`. Each of these sets `result_ref.verification_id`. A job that reaches the time limit before finishing any candidate fails with `VERIFY_TIME_LIMIT`.
+
+`GET /api/v1/verifications/{verification_id}` returns the result. `candidates[].per_frame_results` is authoritative. `status` summarizes it as `matched`, `not_matched`, `mixed`, `not_verifiable`, `not_tested` or `cancelled`. `untested_candidate_ids` lists the candidates the job never reached. `context_current` turns false after the attempt’s SSID context changes. `notice` holds the fixed sentence used when every tested candidate misses.
+
+```json
+{
+  "context_version": 1,
+  "context_current": true,
+  "state": "ready",
+  "stop_reason": null,
+  "selected_frames": [
+    {"frame_number": 5, "role": "M2", "side": "client"},
+    {"frame_number": 6, "role": "M3", "side": "ap"},
+    {"frame_number": 7, "role": "M4", "side": "client"}
+  ],
+  "candidate_count": 2,
+  "tested_count": 2,
+  "untested_candidate_ids": [],
+  "candidates": [
+    {
+      "candidate_id": "line-1",
+      "status": "matched",
+      "evidence_sides": ["client", "ap"],
+      "per_frame_results": [
+        {"frame_number": 5, "role": "M2", "side": "client", "result": "matched"},
+        {"frame_number": 6, "role": "M3", "side": "ap", "result": "matched"},
+        {"frame_number": 7, "role": "M4", "side": "client", "result": "matched"}
+      ]
+    }
+  ],
+  "notice": null
+}
+```
+
+Reports add `attempts[].verification`. It summarizes the results for the attempt’s current context and omits candidate IDs and text.
+
+```json
+{
+  "candidate_verification": "performed",
+  "attempts": [
+    {
+      "verification": {
+        "readiness": "ready",
+        "performed": true,
+        "outcome": "matched",
+        "tested_candidates": 2,
+        "untested_candidates": 0,
+        "matched_sides": ["client", "ap"],
+        "matched_frames": [
+          {"frame_number": 5, "side": "client"},
+          {"frame_number": 6, "side": "ap"},
+          {"frame_number": 7, "side": "client"}
+        ],
+        "missing_material": []
+      }
+    }
+  ]
+}
+```
+
+## Launch behavior
+
+If the default port is busy, the launcher uses the actual selected port in the startup URL and Host and Origin checks. Clients should use the launcher URL for the current session.
 
 ## Regenerate contracts
 
