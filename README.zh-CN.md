@@ -24,7 +24,7 @@ python -m airhandshake
 
 ### 从源码启动或构建
 
-安装 uv 和含 npm 的 Node.js 22.12 或更新版本，在仓库根目录运行以下命令。[安装 uv](https://docs.astral.sh/uv/getting-started/installation/)
+安装 uv 和含 npm 的 Node.js（22.x 需 22.22.2 及以上，24.x 需 24.15.0 及以上，或 26 及以上），在仓库根目录运行以下命令。[安装 uv](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```sh
 uv sync --locked --dev

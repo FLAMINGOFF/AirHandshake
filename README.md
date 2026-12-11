@@ -24,7 +24,7 @@ python -m airhandshake
 
 ### Run or build from source
 
-Install uv and Node.js 22.12 or later with npm. Run these commands from the repository root. [Install uv](https://docs.astral.sh/uv/getting-started/installation/)
+Install uv and Node.js 22.22.2 or a later 22.x, 24.15.0 or a later 24.x, or 26 and later, with npm. Run these commands from the repository root. [Install uv](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```sh
 uv sync --locked --dev
